@@ -3,7 +3,7 @@ title: "Ecosystem signals — turning the news into method changes"
 type: method
 status: active
 created: '2026-08-21'
-updated: '2026-08-23'
+updated: '2026-12-09'
 tags:
   - wordpress
   - release-testing
@@ -55,6 +55,7 @@ Official and allowlisted only, per [the source register](../sources/official-sou
 |---|---|---|
 | **Make/Core dev notes** | New surfaces, changed internals plugins reach into | the 6.7 just-in-time translation change → the i18n cells |
 | **Security releases** | Backport-matrix rows, new invariant checks | 7.0.3/7.0.4 → [`data/security-releases.csv`](../data/security-releases.csv) |
+| **Vulnerability databases** | A question the official sources have not answered yet, which then needs primary source adjudication (discovery source, not verdict) | Patchstack, WPScan, Wordfence Intelligence |
 | **Incident write-ups** | Whole new lanes | the WP Rocket outage → [the ecosystem lane](ecosystem-compatibility-lane.md) |
 | **Conference talks** (WCUS, WCEU) | Practice this repo hasn't encoded | Miler's update-day runbook → [fleet operators](../fleet-operators/README.md) |
 | **Host and agency tooling** released after an incident | The fix the people who got hit actually built | Ginder's CaptainCore `update-core` → [preflight core probe](preflight-core-probe.md) |
@@ -86,9 +87,7 @@ bash scripts/ecosystem-signals.sh --version 7.2
 ```
 
 It is a **triage aid, not an oracle** — it points you at lines worth reading, and every hit
-still goes through adjudication before it becomes anything. It reads whatever you feed it and
-never fetches your private notes anywhere; `WP_AUDIT_SIGNALS` stays on your machine. With no
-signals source it falls back to the official release and dev-note feeds (read-only).
+still goes through adjudication before it becomes anything. It reads whatever you feed it and never fetches your private notes anywhere; `WP_AUDIT_SIGNALS` stays on your machine. With no signals source it prints the source types worth watching and exits without scanning anything — it does not fetch feeds and it does not invent signals.
 
 **Cadence:** once a week during a cycle, and again as an Act I step in
 [`wp-release-prep`](../skills/wp-release-prep/SKILL.md) before you build fixtures — because the
