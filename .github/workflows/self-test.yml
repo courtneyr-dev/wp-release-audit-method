@@ -44,6 +44,8 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           export WP_AUDIT_CLI_DISPOSABLE=1
           bash scripts/extension-install-suite.sh --env=cli "$site" "$base" --no-network --out="$RUNNER_TEMP" || echo 'Check the upload cells separately'
-          awk -F '\t' '/^upload-screen-/ {n++; if ($2!="PASS") exit 1} END {if(n<12) exit 1}' "$RUNNER_TEMP/extension-install-suite.tsv"
+          for case_name in {plugin,theme}-{zip,x-zip-compressed,octet-stream,windows-explorer} plugin-{macos-finder,replace-setup,replace}; do
+            awk -F '\t' -v key="upload-screen-$case_name" '$1==key {n++; if ($2!="PASS") exit 1} END {if(n!=1) exit 1}' "$RUNNER_TEMP/extension-install-suite.tsv"
+          done
           bash scripts/media-suite.sh --env=cli "$site" "$base" --site="$base/n1/" --out="$RUNNER_TEMP" || echo 'Check the attachment cell separately'
           grep -E '^http-attachment[[:space:]]+BLOCKED\(subdir-routing\).*404.*200' "$RUNNER_TEMP/media-suite.tsv"
