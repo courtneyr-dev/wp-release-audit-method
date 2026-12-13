@@ -68,7 +68,7 @@ W() { env_wp "$@"; }
 
 TMP="$(mktemp -d)"
 JAR="$TMP/cookies"
-USER_LOGIN="ext-suite-$$"
+USER_LOGIN="extsuite$$"
 cleanup_user() { W user delete "$USER_LOGIN" --yes ${MULTI:+--network} >/dev/null 2>&1; }
 trap 'cleanup_user; rm -rf "$TMP"' EXIT
 : > "$TMP/cells.tsv"

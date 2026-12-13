@@ -114,8 +114,22 @@ elif [ "$home_code" != "200" ]; then
   cell http-frontend "BLOCKED(site-not-served)" "GET $BASE returned $home_code; front-end cells skipped"
 else
   while IFS=$'\t' read -r _ key page; do
-    curl -skL --max-time 60 "$page" -o "$TMP/page-$key.html" -w '%{http_code}' > "$TMP/code-$key" 2>/dev/null
-    code="$(cat "$TMP/code-$key")"
+    result="$(curl -skL --max-time 60 "$page" -o "$TMP/page-$key.html" -w '%{http_code} %{url_effective}' 2>/dev/null)"
+    code="${result%% *}"
+    effective="${result#* }"
+    if [ "$code" = 404 ] && [ -n "$SITE" ] && [[ "$effective" == "${SITE%/}/"* ]]; then
+      origin="${SITE%%://*}://"
+      host="${SITE#*://}"
+      origin+="${host%%/*}"
+      if [ "${SITE%/}" != "$origin" ]; then
+        retry="$origin/${effective#"${SITE%/}/"}"
+        retry_code="$(curl -sk --max-time 60 "$retry" -o /dev/null -w '%{http_code}')"
+        if [ "$retry_code" = 200 ]; then
+          cell "http-$key" "BLOCKED(subdir-routing)" "GET $effective returned 404; GET $retry returned 200"
+          continue
+        fi
+      fi
+    fi
     [ "$code" = "200" ] || { cell "http-$key" FAIL "GET $page returned $code"; continue; }
     cell "http-$key" PASS "GET returned 200"
     exp="$(awk -F'\t' -v k="$key" '$1=="EXPECT" && $2==k {print $3}' "$TMP/run.out")"
