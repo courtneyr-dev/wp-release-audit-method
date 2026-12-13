@@ -117,17 +117,12 @@ else
     result="$(curl -skL --max-time 60 "$page" -o "$TMP/page-$key.html" -w '%{http_code} %{url_effective}' 2>/dev/null)"
     code="${result%% *}"
     effective="${result#* }"
-    if [ "$code" = 404 ] && [ -n "$SITE" ] && [[ "$effective" == "${SITE%/}/"* ]]; then
-      origin="${SITE%%://*}://"
-      host="${SITE#*://}"
-      origin+="${host%%/*}"
-      if [ "${SITE%/}" != "$origin" ]; then
-        retry="$origin/${effective#"${SITE%/}/"}"
-        retry_code="$(curl -sk --max-time 60 "$retry" -o /dev/null -w '%{http_code}')"
-        if [ "$retry_code" = 200 ]; then
-          cell "http-$key" "BLOCKED(subdir-routing)" "GET $effective returned 404; GET $retry returned 200"
-          continue
-        fi
+    if [ "$code" = 404 ] && [ -n "$URL" ] && [[ "${SITE%/}" == "${URL%/}/"* && "$effective" == "${SITE%/}/"* ]]; then
+      retry="${URL%/}/${effective#"${SITE%/}/"}"
+      retry_code="$(curl -sk --max-time 60 "$retry" -o /dev/null -w '%{http_code}')"
+      if [ "$retry_code" = 200 ]; then
+        cell "http-$key" "BLOCKED(subdir-routing)" "GET $effective returned 404; GET $retry returned 200"
+        continue
       fi
     fi
     [ "$code" = "200" ] || { cell "http-$key" FAIL "GET $page returned $code"; continue; }
