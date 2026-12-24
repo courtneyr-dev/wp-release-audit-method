@@ -82,16 +82,17 @@ jobs:
           grep -rhoE 'https://[^)"`<> ]+' --include='*.md' . \
             | sed 's/[.,:]$//' | sort -u > urls.txt
           echo "Checking $(wc -l < urls.txt) unique URLs"
-          fail=0
-          while read -r u; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 20 \
-                   -A 'Mozilla/5.0 (compatible; wp-release-audit-method link check)' "$u" || echo 000)
+          # Eight at a time: one by one, the slow hosts add up to about three minutes.
+          tr '\n' '\0' < urls.txt | xargs -0 -P 8 -n 1 bash -c '
+            code=$(curl -s -o /dev/null -w "%{http_code}" -L --max-time 20 \
+                   -A "Mozilla/5.0 (compatible; wp-release-audit-method link check)" "$1") || true
             # 403/405 are bot-blocking and POST-only endpoints, not breakage.
             case "$code" in
               200|301|302|403|405) ;;
-              *) echo "::warning::$code $u"; fail=$((fail+1)) ;;
+              *) echo "::warning::$code $1" ;;
             esac
-          done < urls.txt
+          ' _ | tee bad.txt
+          fail=$(wc -l < bad.txt)
           echo "$fail non-OK URL(s)" >> "$GITHUB_STEP_SUMMARY"
 
   live-wordpress:
