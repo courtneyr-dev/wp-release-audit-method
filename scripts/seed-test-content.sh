@@ -51,8 +51,8 @@ echo "driver=$WP_AUDIT_ENV_DRIVER version=$(env_wp core version)"
 # what each is for), plus wordpress-importer, which `wp import` below requires.
 if [ "$DO_PLUGINS" = "1" ]; then
   sec "1. Debugging toolkit (blueprint parity)"
-  for slug in query-monitor health-check debug-bar user-switching test-reports \
-              create-block-theme wordpress-importer; do
+  TOOLKIT_SLUGS="query-monitor health-check debug-bar user-switching test-reports create-block-theme wordpress-importer"
+  for slug in $TOOLKIT_SLUGS; do
     if env_wp plugin is-installed "$slug" 2>/dev/null; then
       if env_wp plugin is-active "$slug" 2>/dev/null; then
         echo "   exists   : $slug (active)"
@@ -67,6 +67,13 @@ if [ "$DO_PLUGINS" = "1" ]; then
         || { echo "   FAILED   : $slug did not install"; RC=1; }
     fi
   done
+
+  # Which of these has its author vouched for on the current release? Informational:
+  # a BEHIND plugin can still work, so this never fails the seed.
+  sec "1b. \"Tested up to\" against the current release"
+  # shellcheck disable=SC2086 # word-splitting the slug list is the point
+  bash "$(cd "$(dirname "$0")" && pwd)/tested-up-to.sh" $TOOLKIT_SLUGS \
+    || echo "   note: a failure on a BEHIND plugin gets checked against that plugin before core"
 fi
 
 # ---------------------------------------------------------------- content corpora

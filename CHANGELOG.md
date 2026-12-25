@@ -17,6 +17,19 @@ existed. A fixture captured from that padded request then locked the wrong answe
 control. Versions now go out exactly as WordPress.org names them, and anything without a record
 is UNKNOWN with its own exit code.
 
+### Added: "Tested up to" check against the current release (2026-12-25)
+
+`scripts/tested-up-to.sh` reads the current stable release from api.wordpress.org's
+version-check endpoint on every run and compares each plugin's "Tested up to" major.minor with
+it, so no release number lives in the script. On 2026-12-25, with 7.2 current, 5 of the 7
+plugins `seed-test-content.sh` installs were behind: health-check (6.6), wordpress-importer
+(6.8), create-block-theme (6.9), debug-bar (7.0) and test-reports (7.1). The seed now prints
+this as step 1b and never fails on it. `check-repo.py` adds 8 calibration cells against
+captured responses in `fixtures/plugin-info/`; one raises the pinned release to 7.3 and requires
+a plugin that was current to flip to BEHIND, which fails if anyone hardcodes a version.
+WordPress Importer and Create Block Theme were also flagged "not tested with 7.0" on Javier
+Casares's WordPress Awesome list (git.robotstxt.es/WordPress/awesome), which prompted the check.
+
 ### Added: T2 browser cells script (2026-11-26)
 
 [`scripts/t2-browser-cells.mjs`](scripts/t2-browser-cells.mjs) runs the 16 T2 cells of `pilots/release-day/sweep-matrix.csv` in a real admin UI, 14 on a single site and 2 on a subdirectory network. Run it on the build under test and on the prior stable, then compare the two `.jsonl` files. Each cell reads its result back through WP-CLI, so a page that looks right but saved nothing fails.

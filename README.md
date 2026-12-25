@@ -430,6 +430,11 @@ and [a11y-theme-unit-test](https://github.com/wpaccessibility/a11y-theme-unit-te
 bash scripts/seed-test-content.sh --env=ddev ~/wp-test
 ```
 
+The seed ends by checking every toolkit plugin's "Tested up to" against the current WordPress
+release, which `scripts/tested-up-to.sh` looks up on each run instead of storing. A plugin marked
+BEHIND can still work. It means its author hasn't declared support for the release you're
+testing, so check a failure there against the plugin before you report it against core.
+
 > [!TIP]
 > **Turn on debugging too.** In `wp-config.php` on a test site:
 >
@@ -476,6 +481,7 @@ bash scripts/crud-suite.sh ~/wp-test http://localhost:8888
 | `seed-test-content.sh` | The debugging toolkit + both content corpora, on any driver | 5 min |
 | `check-latest-release.sh` | Newest Beta/RC, and whether a cycle is active. **No site needed** | 5 sec |
 | `vuln-baseline.py` | Known vulnerabilities in your core and plugin versions, recorded before you upgrade. **No site needed** | 1 min |
+| `tested-up-to.sh` | Each plugin's "Tested up to" against the current release, looked up live every run. Defaults to the toolkit; pipe `wp plugin list --field=name` in for a whole site. **No site needed** | 5 sec |
 | `lib-fast.sh` | Not a test — makes long suites ~12× faster | — |
 | `wp-surface-inventory.sh` | **For plugin/theme authors** — derives which core surfaces your code touches | 10 sec |
 
