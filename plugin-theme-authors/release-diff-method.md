@@ -38,6 +38,34 @@ comprehensive at the same time.
 
 ---
 
+## Run steps 1 to 3 for me
+
+```bash
+bash scripts/release-focus.sh /path/to/your-plugin                     # current stable → newest Beta/RC
+bash scripts/release-focus.sh --from=7.1.5 --to=7.2-beta1 /path/to/your-plugin
+```
+
+It downloads both builds, works out what changed from the code itself, and lists the changes your
+plugin or theme touches, sorted into *could break*, *works differently* and *editor package rebuilt*.
+Each row names your file and line, and says whether any of your test files mention it. Start with the
+rows marked **none**.
+
+To see whether those changes hurt, upgrade a site that runs your plugin:
+
+```bash
+bash scripts/release-focus.sh --from=7.1.5 --to=7.2-beta1 --format=json ./my-plugin > focus.json
+bash scripts/plugin-beta-site.sh --from=7.1.5 --to=7.2-beta1 --focus=focus.json ./my-plugin
+```
+
+That needs PHP, WP-CLI, Node and Playwright. It reports only what the upgrade made worse, so a
+console error you already had stays out of the list.
+
+The dev notes still matter. The script can tell you `wp_kses()` changed. It can't tell you why, and it
+can't see a change you depend on without calling it by name. The steps below explain what it does and
+cover the rest by hand.
+
+---
+
 ## Step 1 — derive your surface inventory
 
 ```bash
