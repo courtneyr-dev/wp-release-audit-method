@@ -27,7 +27,8 @@ die() { echo "plugin-beta-site: $*" >&2; exit 1; }
 [ -d "$SRC" ] && [ -n "$FROM" ] && [ -n "$TO" ] && [ -f "$FOCUS" ] || die "need --from, --to, --focus and a plugin directory"
 SRC="$(cd "$SRC" && pwd)"; SLUG="${SLUG:-$(basename "$SRC")}"
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"; FOCUS="$(cd "$(dirname "$FOCUS")" && pwd)/$(basename "$FOCUS")"
-CACHE="${WP_AUDIT_CORE_CACHE:-${TMPDIR:-/tmp}/wp-audit-core}"
+CACHE="${WP_AUDIT_CORE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/wp-audit-core}"
+[ -O "$CACHE" ] && [ ! -L "$CACHE" ] || die "$CACHE is missing, belongs to someone else or is a link; run release-focus.sh first"
 for v in "$FROM" "$TO"; do
   [ -d "$CACHE/$v/wordpress" ] || die "WordPress $v is not in $CACHE; run release-focus.sh first"
 done
@@ -53,7 +54,8 @@ else
 fi
 w config set WP_DEBUG true --raw; w config set WP_DEBUG_LOG "$SITE/debug.log"; w config set WP_DEBUG_DISPLAY false --raw
 w config set DISABLE_WP_CRON true --raw; w config set AUTOMATIC_UPDATER_DISABLED true --raw
-w core install --url="$URL" --title="Beta check" --admin_user=admin --admin_password=password --admin_email=admin@example.org --skip-email
+WP_AUDIT_PASS="$(php -r 'echo bin2hex( random_bytes( 16 ) );')"; export WP_AUDIT_PASS
+w core install --url="$URL" --title="Beta check" --admin_user=admin --admin_password="$WP_AUDIT_PASS" --admin_email=admin@example.org --skip-email
 w rewrite structure '/%postname%/'
 
 if [ -f "$SRC/style.css" ] && grep -q '^[ *]*Theme Name:' "$SRC/style.css"; then

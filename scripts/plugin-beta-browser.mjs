@@ -72,7 +72,7 @@ async function visit( path ) {
 }
 await page.goto( '/wp-login.php' );
 await page.fill( '#user_login', 'admin' );
-await page.fill( '#user_pass', 'password' );
+await page.fill( '#user_pass', process.env.WP_AUDIT_PASS );
 await Promise.all( [ page.waitForURL( /wp-admin/ ), page.click( '#wp-submit' ) ] );
 
 const editorReady = () => page.waitForFunction( () => window.wp?.data?.select( 'core/block-editor' ) && window.wp.blocks.getBlockTypes().length > 20 && window.wp.data.select( 'core/editor' ).getCurrentPostId(), null, { timeout: 25000 } );

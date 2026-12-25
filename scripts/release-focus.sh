@@ -33,8 +33,10 @@ if [ -z "$FROM" ]; then
   [ -n "$FROM" ] || die "could not read the current release from api.wordpress.org"
 fi
 
-CACHE="${WP_AUDIT_CORE_CACHE:-${TMPDIR:-/tmp}/wp-audit-core}"
+# The upgrade test runs PHP from here, so it must be a folder only you can write to. Not /tmp.
+CACHE="${WP_AUDIT_CORE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/wp-audit-core}"
 mkdir -p "$CACHE" || die "cannot create $CACHE"
+[ -O "$CACHE" ] && [ ! -L "$CACHE" ] && chmod go-w "$CACHE" || die "$CACHE belongs to someone else or is a link"
 fetch() {
   local v="$1" url tmp
   case "$v" in
