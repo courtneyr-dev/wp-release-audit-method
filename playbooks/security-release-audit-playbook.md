@@ -31,6 +31,25 @@ Operator-grade procedure for security-relevant findings in the WordPress release
 - Concrete case: the CONFIRMED REST url-sideload defect (full file downloads before the multisite size check rejects it) maps onto an existing, currently-REOPENED upstream ticket, Trac #65517. Filing is BLOCKED pending owner approval to comment on that ticket — it does not get a new filing. [FM-04]
 - Sensitive material (credentials, exploit-grade detail) never leaves the loop's private channel. See "Sensitive-material boundary" below. [FM-18]
 
+## Baseline the known vulnerabilities before you upgrade
+
+"Exploitable after the upgrade" is only a release finding if it wasn't exploitable before it.
+Record what is already known about the versions you're upgrading from:
+
+```bash
+python3 scripts/vuln-baseline.py core 7.1.3
+wp plugin list --fields=name,version --format=csv | python3 scripts/vuln-baseline.py plugins -
+```
+
+Hits come from the [WPVulnerability](https://www.wpvulnerability.net) database. That makes them
+leads to confirm against the advisory, the same standing
+[every vulnerability database has here](../method/ecosystem-signals.md). Exit 3 means a name or
+version has no record. Read that as "not checked", never as "clean": premium and custom plugins
+usually land there.
+
+If the output describes a real site, it's a list of ways into that site. Keep it out of issues,
+pull requests and shared reports.
+
 ## The backport matrix — which branches got the fix, and to what version
 
 A fleet on mixed branches has an operational question no single-build check answers: *which

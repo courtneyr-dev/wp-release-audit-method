@@ -474,6 +474,18 @@ def check_upstream_watch():
     report("upstream-watch controls", bad)
 
 
+# ── 12b2. Vulnerability baseline controls ────────────────────────────────────
+def check_vuln_baseline():
+    """A baseline that says "clean" for a version it doesn't know is worse than none."""
+    script = ROOT / "scripts" / "vuln-baseline.py"
+    r = subprocess.run([sys.executable, str(script), "--control"],
+                       capture_output=True, text=True)
+    bad = []
+    if r.returncode != 0:
+        bad = [l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip()]
+    report("vuln-baseline controls", bad)
+
+
 # ── 12c. Hosting-test participation controls ─────────────────────────────────
 def check_hosting_participation():
     """The participation collector's twelve scenario classes, offline.
@@ -532,6 +544,7 @@ def main():
     check_runroot_paths()
     check_ecosystem_signals()
     check_upstream_watch()
+    check_vuln_baseline()
     check_hosting_participation()
     check_driver_conformance()
 
