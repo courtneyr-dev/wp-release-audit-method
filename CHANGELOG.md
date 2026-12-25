@@ -5,6 +5,18 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: known-vulnerability baseline (2026-12-25)
+
+`scripts/vuln-baseline.py` lists the known vulnerabilities in a core version and a site's plugin
+versions, from the WPVulnerability API, so a finding made after an upgrade can be compared with
+what was already known before it. Ten offline controls run in `check-repo.py`.
+
+The first draft failed in the worst direction. It padded `7.1` to `7.1.0`, and the API answers
+"no vulnerabilities" for any version it doesn't recognize, so 7.1 looked clean while 79 records
+existed. A fixture captured from that padded request then locked the wrong answer in as a passing
+control. Versions now go out exactly as WordPress.org names them, and anything without a record
+is UNKNOWN with its own exit code.
+
 ### Added: "Tested up to" check against the current release (2026-12-25)
 
 `scripts/tested-up-to.sh` reads the current stable release from api.wordpress.org's

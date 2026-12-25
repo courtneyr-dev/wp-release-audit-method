@@ -480,6 +480,7 @@ bash scripts/crud-suite.sh ~/wp-test http://localhost:8888
 | `seed-screenshot-rig.sh` | A site that makes presentable screenshots | 10 min |
 | `seed-test-content.sh` | The debugging toolkit + both content corpora, on any driver | 5 min |
 | `check-latest-release.sh` | Newest Beta/RC, and whether a cycle is active. **No site needed** | 5 sec |
+| `vuln-baseline.py` | Known vulnerabilities in your core and plugin versions, recorded before you upgrade. **No site needed** | 1 min |
 | `tested-up-to.sh` | Each plugin's "Tested up to" against the current release, looked up live every run. Defaults to the toolkit; pipe `wp plugin list --field=name` in for a whole site. **No site needed** | 5 sec |
 | `lib-fast.sh` | Not a test — makes long suites ~12× faster | — |
 | `wp-surface-inventory.sh` | **For plugin/theme authors** — derives which core surfaces your code touches | 10 sec |
