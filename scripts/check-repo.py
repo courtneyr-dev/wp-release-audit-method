@@ -385,6 +385,49 @@ def check_detector_calibration():
     report("detector calibration (6 cells)", bad)
 
 
+# ── 10b. "Tested up to" check calibration ────────────────────────────────────
+def check_tested_up_to_calibration():
+    """The current release is the moving part, so it gets the controls.
+
+    Captured API responses in fixtures/plugin-info/, stable pinned. The last cell
+    raises the pinned release past a plugin that was current, and that plugin must
+    flip to BEHIND: proof the script follows whatever release is current rather
+    than a version written into it.
+    """
+    script = ROOT / "scripts" / "tested-up-to.sh"
+    info = ROOT / "fixtures" / "plugin-info"
+    bad = []
+
+    def run(stable, *slugs):
+        env = {**os.environ, "WP_AUDIT_STABLE": stable,
+               "WP_AUDIT_PLUGIN_INFO_DIR": str(info)}
+        return subprocess.run(["bash", str(script), *slugs],
+                              capture_output=True, text=True, env=env)
+
+    def verdict(out, slug):
+        m = re.search(rf"^\s+(CURRENT|BEHIND|UNKNOWN)\s+{re.escape(slug)}\s", out, re.M)
+        return m.group(1) if m else None
+
+    r = run("7.2.3", "fixture-current", "fixture-behind", "fixture-ahead", "fixture-missing")
+    for slug, want in (("fixture-current", "CURRENT"), ("fixture-behind", "BEHIND"),
+                       ("fixture-ahead", "CURRENT"), ("fixture-missing", "UNKNOWN")):
+        got = verdict(r.stdout, slug)
+        if got != want:
+            bad.append(f"{slug} against 7.2.3: want {want}, got {got}")
+    if r.returncode != 4:
+        bad.append(f"mixed set: want exit 4, got exit {r.returncode}")
+    r = run("7.2.3", "fixture-current", "fixture-ahead")
+    if r.returncode != 0:
+        bad.append(f"all current: want exit 0, got exit {r.returncode}")
+    r = run("7.3", "fixture-current")
+    if verdict(r.stdout, "fixture-current") != "BEHIND":
+        bad.append("new release: fixture-current did not flip to BEHIND when stable moved to 7.3")
+    r = run("not-a-version", "fixture-current")
+    if r.returncode != 1:
+        bad.append(f"unresolvable release: want exit 1, got exit {r.returncode}")
+    report('"Tested up to" calibration (8 cells)', bad)
+
+
 # ── 11. Referenced run-root paths resolve in the repo ────────────────────────
 def check_runroot_paths():
     """Every $WP_AUDIT_ROOT/<path> and bare pilots/learning/methods/deliverables
@@ -529,6 +572,7 @@ def main():
     check_mermaid()
     check_scripts_meta()
     check_detector_calibration()
+    check_tested_up_to_calibration()
     check_runroot_paths()
     check_ecosystem_signals()
     check_upstream_watch()
