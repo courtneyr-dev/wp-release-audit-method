@@ -5,6 +5,16 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: a starter test for the Abilities API (2026-12-25)
+
+`plugin-theme-authors/starter-tests/phpunit/test-abilities.php` runs every ability a plugin
+registers over REST, as someone allowed and as someone who isn't.
+`fixtures/abilities/prove.sh` breaks a small plugin 14 ways and checks that each one fails the test
+meant to catch it. The self-test workflow runs it on WordPress 7.1.5 and 7.2.
+
+Don't use `'properties' => new stdClass()` for an ability with no input. Core stops with a fatal
+error when a client sends any property. Leave `properties` out and core answers 400.
+
 ### Added: the beta check as a workflow other repositories call (2026-12-25)
 
 `.github/workflows/plugin-beta.yml` runs the comparison and the upgrade test for any repository

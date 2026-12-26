@@ -201,6 +201,52 @@ jobs:
         if: always()
         run: cd /tmp/fixture && ddev delete -O -y || true
 
+  abilities-starter:
+    name: Abilities starter test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The starter has to pass on a correct plugin and fail on each fault it says it catches.
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress_test
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+    env:
+      WP_AUDIT_CORE_CACHE: ${{ github.workspace }}/core
+      WP_AUDIT_DB_HOST: 127.0.0.1
+      WP_AUDIT_DB_NAME: wordpress_test
+      WP_AUDIT_DB_USER: root
+      WP_AUDIT_DB_PASS: root
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          coverage: none
+          tools: composer:v2
+        env:
+          fail-fast: 'true'
+
+      - name: Get PHPUnit and both WordPress versions
+        run: |
+          composer require --quiet --no-interaction --working-dir="$RUNNER_TEMP" phpunit/phpunit:9.6.39 yoast/phpunit-polyfills:4.0.0
+          # It downloads both versions. 4 only means the fixture uses something that changed.
+          bash scripts/release-focus.sh --from=7.1.5 --to=7.2 fixtures/abilities > /dev/null || [ $? = 4 ]
+
+      - name: Break the fixture plugin each way and check that the starter notices
+        run: |
+          export PHPUNIT="$RUNNER_TEMP/vendor/bin/phpunit" WP_TESTS_PHPUNIT_POLYFILLS_PATH="$RUNNER_TEMP/vendor/yoast/phpunit-polyfills"
+          for version in 7.1.5 7.2; do
+            bash scripts/plugin-beta-tests.sh "$version" fixtures/abilities bash prove.sh
+          done
+
   surface-inventory:
     name: Tool smoke test
     runs-on: ubuntu-latest
