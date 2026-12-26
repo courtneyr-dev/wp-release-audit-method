@@ -1,11 +1,14 @@
 # Copy to .github/workflows/ in your plugin or theme repository and change the lines marked EDIT.
 # Tests your code on each new WordPress Beta and RC, against what that build changed.
-# Between release cycles it stops green in seconds.
+# It runs only in beta season. With no Beta or RC out, it stops green in seconds.
 name: WordPress beta
 
 on:
   schedule:
-    - cron: '5 14 * * *'
+    # Tuesdays and Thursdays in the months with Betas and RCs. WordPress 2027 Beta 1 dates: March 2,
+    # June 8, September 28. Update from https://make.wordpress.org/core/2026/12/14/2027-majors/
+    - cron: '5 23 * 3,4,6,7,10,11 2,4'
+    - cron: '5 23 28,30 9 *'
   workflow_dispatch:
     inputs:
       to:
