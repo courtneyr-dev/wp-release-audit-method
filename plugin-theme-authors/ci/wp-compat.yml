@@ -326,7 +326,7 @@ jobs:
             echo "::error::$file tests abilities, but nothing here calls wp_register_ability(). If your plugin has no abilities, delete that file."
             exit 1
           fi
-          class=$(grep -m1 -oiE '^[[:space:]]*((abstract|final|readonly)[[:space:]]+)*class[[:space:]]+[a-z0-9_]+' "$file" | sed 's/.*[[:space:]]//' || true)
+          class=$(grep -m1 -oiE '^\s*((abstract|final|readonly)\s+)*class\s+[a-z0-9_]+' "$file" | grep -oiE '[a-z0-9_]+$' || true)
           if [ -z "$class" ]; then
             echo "::error::Couldn't read the class name in $file, so its tests can't run. Put 'class' and the name at the start of a line."
             exit 1
