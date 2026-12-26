@@ -82,6 +82,10 @@ validate your `theme.json` against
 **The PHP lint step** is cheap and catches something tests can't: syntax valid on your dev PHP but a
 parse error on your declared floor. A parse error is a white screen, not a caught exception.
 
+**The translation audit** reads PHP and JavaScript that already uses a translation function. It
+doesn't find text nobody wrapped. It skips files with syntax errors, TypeScript, `*.min.js`, and the
+`test`, `tests`, `vendor` and `node_modules` folders, and strings that use another text domain.
+
 **The "Tested up to" checks warn, never fail.** Nothing in CI can verify you actually tested — only
 you can do that. What CI *can* catch is the two mechanical failures around an honest test: the
 field falling behind current WordPress, and your Git copy disagreeing with what wordpress.org

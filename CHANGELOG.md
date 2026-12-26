@@ -5,11 +5,12 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
-### Added: a check of translated strings in the Plugin Check starter (2026-12-26)
+### Added: "Tested up to" pull requests from beta results (2026-12-26)
 
-`plugin-theme-authors/ci/plugin-check.yml` runs `wp i18n audit` and fails when it finds a problem.
-The command exits 0 either way. It reads JavaScript, which Plugin Check doesn't. It doesn't find
-text that was never wrapped for translation, and it skips strings that use another text domain.
+`scripts/bump-tested-up-to.py` takes a WordPress release, reads the issue the beta check keeps in
+each repository listed in `scripts/bump-tested-up-to.json`, and prepares the change where the result
+is a pass. It refuses on a failure, a missing result, another release, or a later run that failed
+without updating the issue. It opens nothing without `--open`.
 
 ### Added: a starter test for the Abilities API (2026-12-25)
 

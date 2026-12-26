@@ -255,6 +255,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Run the translation steps of plugin-check.yml on planted and clean plugins
+        run: python3 fixtures/translations/prove.py
+
       # The inventory tool ships as a deliverable, so prove it runs and produces
       # the sections it claims to — against a fixture built here, not a real plugin.
       - name: Build a fixture extension
