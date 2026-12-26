@@ -14,6 +14,7 @@ that shift, REST schemas that tighten, and uninstall that doesn't clean up.
 | [`test-upgrade-path.php`](phpunit/test-upgrade-path.php) | Old data written, upgrade routine run, data still readable | The lane a fresh install can never test |
 | [`test-capabilities.php`](phpunit/test-capabilities.php) | Every role you support, plus one you don't | Where cross-user bugs live, invisible from an admin account |
 | [`test-rest.php`](phpunit/test-rest.php) | Routes registered, schema, permissions as a low role | Schema validation tightens between releases |
+| [`test-abilities.php`](phpunit/test-abilities.php) | Each ability runs for someone allowed, answers 403 to someone who isn't, returns what its schema says, is in REST only if it should be, and declares whether it only reads | A refused write that answers 200 looks like it worked |
 | [`test-uninstall.php`](phpunit/test-uninstall.php) | Options, meta, tables, and cron all removed | Guideline-relevant and almost never tested |
 | [`test-editor-paradigm.php`](phpunit/test-editor-paradigm.php) | Block vs classic editor, block vs classic theme | ~9M sites run Classic Editor; a pass in one paradigm proves nothing about the other |
 
