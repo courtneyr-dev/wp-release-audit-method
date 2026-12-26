@@ -11,7 +11,7 @@ minutes.
 | [`wp-compat.yml`](wp-compat.yml) | Test matrix across the WordPress and PHP versions you claim to support, **plus a nightly canary against trunk that opens an issue when core breaks you** |
 | **object cache leg** (in `wp-compat.yml`) | Runs your tests once more with a persistent object cache, where transients aren't rows in the options table |
 | **PHP floor job** (in `wp-compat.yml`) | Finds PHP functions and classes newer than your `Requires PHP` header, and some newer syntax |
-| **abilities job** (in `wp-compat.yml`) | Runs every ability you register as someone allowed and as someone who isn't. Passes, and says so, when you register none and have no test for them |
+| **abilities job** (in `wp-compat.yml`) | Runs every ability you register as someone allowed and as someone who isn't. Passes, and says so, when it finds no abilities and no test for them |
 | **accessibility job** (in `wp-compat.yml`) | axe **and** pa11y against your screens on every push — two engines, different rule sets |
 | [`wp-beta.yml`](wp-beta.yml) | From Beta 1: compares the new build with your code, upgrades a site running it, and keeps one issue per release with what to check |
 | [`plugin-check.yml`](plugin-check.yml) | Plugin Check on every push, an audit of translated strings in PHP and JavaScript, readme.txt header validation, a "Tested up to is drifting" warning, and a check that your repo and wordpress.org agree on the field |
@@ -106,11 +106,19 @@ doesn't see new methods on an object, new arguments, new constants outside a cla
 vendor folder.
 
 **The abilities job** runs [`test-abilities.php`](../starter-tests/phpunit/test-abilities.php) on
-current WordPress. It passes without testing anything in one case: nothing calls
-`wp_register_ability()` and you don't have that test. The run's notice says so. It fails when abilities
-have no test, when the test has no abilities, and when the test runs but covers none. If a package in
-a vendor folder registers abilities for you, copy the test yourself, because the job looks there only
-once you have it. It only knows the abilities whose names start with your `PREFIX`.
+current WordPress. When it finds no call to `wp_register_ability()` and no copy of that test, it
+passes and the run's notice says so. It fails when abilities have no test, when it finds a test and no
+abilities, and when the test runs but covers none. If a package in a `vendor`, `vendor-prefixed` or
+`vendor_prefixed` folder registers abilities for you, copy the test yourself, because the job looks
+there only once you have it.
+
+It has blind spots:
+
+- It doesn't see `call_user_func( 'wp_register_ability', ... )`, or abilities you add through
+  `WP_Abilities_Registry` directly.
+- It doesn't look in folders named `test` or `tests`.
+- If you change the test so that it only says `assertTrue( true )`, it still counts as tested.
+- The test only knows the abilities whose names start with your `PREFIX`.
 
 The test asks each ability's permission check before it runs anything. If the answer is yes for
 someone you said to refuse, it reports that and never runs the ability as them.
