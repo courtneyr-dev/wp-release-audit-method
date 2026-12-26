@@ -5,6 +5,12 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: the upstream watch reads Forgejo and Gitea servers (2026-12-26)
+
+An `upstream` that starts with `https://` in `sources/upstream-watch.csv` is read from that server
+instead of GitHub. The first one is Awesome WordPress, Javier Casares's list of maintained
+WordPress tools.
+
 ### Added: a starter test for the Abilities API (2026-12-25)
 
 `plugin-theme-authors/starter-tests/phpunit/test-abilities.php` runs every ability a plugin
