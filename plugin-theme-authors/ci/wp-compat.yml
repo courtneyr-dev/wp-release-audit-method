@@ -109,7 +109,10 @@ jobs:
         run: |
           curl -sSfL -o "$RUNNER_TEMP/object-cache.zip" https://downloads.wordpress.org/plugin/sqlite-object-cache.1.7.0.zip
           unzip -q -o "$RUNNER_TEMP/object-cache.zip" -d "$RUNNER_TEMP"
-          cp "$RUNNER_TEMP/sqlite-object-cache/assets/drop-in/object-cache.php" "${WP_CORE_DIR:-/tmp/wordpress}/wp-content/"
+          dropin="$RUNNER_TEMP/sqlite-object-cache/assets/drop-in/object-cache.php"
+          # From https://downloads.wordpress.org/plugin-checksums/sqlite-object-cache/1.7.0.json
+          echo "2933bfdcb7c8ce3733071985949f02e53b0060b115e6b6f346d7a8929706b3b6  $dropin" | sha256sum -c -
+          cp "$dropin" "${WP_CORE_DIR:-/tmp/wordpress}/wp-content/"
 
       - name: Run tests
         env:
@@ -142,7 +145,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.37.2
         with:
           php-version: '8.3'
           tools: composer
@@ -158,8 +161,10 @@ jobs:
       # Level 0 also reports classes it can't find. EDIT: if yours come from another plugin, put a
       # copy of that plugin in $RUNNER_TEMP and list its folder under scanDirectories.
       - name: Check the code against the Requires PHP header
+        # EDIT if your plugin lives in a subdirectory.
+        working-directory: ./
         run: |
-          floor=$(grep -hoiE 'Requires PHP:\s*[0-9]+(\.[0-9]+)*' ./*.php style.css 2>/dev/null | head -1 | grep -oE '[0-9.]+$' || true)
+          floor=$(grep -hoiE '^(<\?php)?(\s|[/*#@])*Requires PHP:\s*[0-9]+(\.[0-9]+)*' ./*.php style.css 2>/dev/null | head -1 | grep -oE '[0-9.]+$' || true)
           [ -n "$floor" ] || { echo "::error::No 'Requires PHP' header in a .php file here or in style.css."; exit 1; }
           IFS=. read -r major minor patch <<< "$floor"
           cat > "$RUNNER_TEMP/php-floor.neon" <<NEON

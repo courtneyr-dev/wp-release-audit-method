@@ -12,6 +12,31 @@ and checks with PHPStan that you don't call anything newer than your `Requires P
 `fixtures/compat/prove.py` runs both sets of steps, as written, on planted and clean plugins. The
 self-test workflow runs it.
 
+### Added: a check of translated strings in the Plugin Check starter (2026-12-26)
+
+`plugin-theme-authors/ci/plugin-check.yml` runs `wp i18n audit` from WP-CLI 3.0.1 and fails when it
+finds a problem. The command exits 0 either way. It reads JavaScript, which Plugin Check doesn't.
+It doesn't find text that was never wrapped for translation.
+
+### Added: a before-and-after list of what a site stores (2026-12-26)
+
+`scripts/state-snapshot.sh` lists a site's options, cron events, rewrite patterns, tables, roles,
+capabilities, meta keys, taxonomies and post types. With `--since` it compares that list with an
+earlier one, which shows what a plugin left after you uninstalled it.
+
+### Added: the upstream watch reads Forgejo and Gitea servers (2026-12-26)
+
+An `upstream` that starts with `https://` in `sources/upstream-watch.csv` is read from that server
+instead of GitHub. The first one is Awesome WordPress, Javier Casares's list of maintained
+WordPress tools.
+
+### Added: "Tested up to" pull requests from beta results (2026-12-26)
+
+`scripts/bump-tested-up-to.py` takes a WordPress release, reads the issue the beta check keeps in
+each repository listed in `scripts/bump-tested-up-to.json`, and prepares the change where the result
+is a pass. It refuses on a failure, a missing result, another release, or a later run that failed
+without updating the issue. It opens nothing without `--open`.
+
 ### Added: a starter test for the Abilities API (2026-12-25)
 
 `plugin-theme-authors/starter-tests/phpunit/test-abilities.php` runs every ability a plugin
