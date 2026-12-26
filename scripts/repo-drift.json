@@ -1,0 +1,159 @@
+[
+  {
+    "repo": "courtneyr-dev/outpost",
+    "description": "Mobile-first PWA composer for IndieWeb POSSE workflows",
+    "homepage": "https://courtneyr-dev.github.io/outpost/",
+    "topics": [
+      "indieweb",
+      "micropub",
+      "mobile-first",
+      "posse",
+      "pwa",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": "readme.txt"
+  },
+  {
+    "repo": "courtneyr-dev/link-extension-for-xfn",
+    "description": "WordPress plugin that extends the Gutenberg link interface with XFN (XHTML Friends Network) relationship options",
+    "homepage": "https://wordpress.org/plugins/link-extension-for-xfn/",
+    "topics": [
+      "wordpress",
+      "wordpress-plugin",
+      "xfn",
+      "xfn-publish"
+    ],
+    "header": "readme.txt",
+    "wporg": "link-extension-for-xfn"
+  },
+  {
+    "repo": "courtneyr-dev/post-formats-for-block-themes",
+    "description": "Post formats for WordPress block themes: auto-detects the format, inserts a matching pattern, and adds a Chat Log block for transcripts.",
+    "homepage": "https://wordpress.org/plugins/post-formats-for-block-themes/",
+    "topics": [
+      "block-theme",
+      "post-formats",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": "readme.txt",
+    "wporg": "post-formats-for-block-themes"
+  },
+  {
+    "repo": "courtneyr-dev/post-kinds-for-indieweb",
+    "description": "IndieWeb post kinds for WordPress block themes: log what you listen to, watch, read, play, and check in to, with microformats.",
+    "homepage": "https://wordpress.org/plugins/post-kinds-for-indieweb-in-block-themes/",
+    "topics": [
+      "block-theme",
+      "indieweb",
+      "microformats",
+      "post-kinds",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": "readme.txt",
+    "wporg": "post-kinds-for-indieweb-in-block-themes"
+  },
+  {
+    "repo": "courtneyr-dev/rss-chat-routing",
+    "description": "Companion for RSS Chat. Route posts to rss.chat by default post format, default Post Kind, or per post — and bring replies home as verified Webmentions.",
+    "homepage": "https://courtneyr-dev.github.io/rss-chat-routing/",
+    "topics": [
+      "indieweb",
+      "post-kinds",
+      "rss-chat",
+      "syndication",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": null
+  },
+  {
+    "repo": "courtneyr-dev/social-webmention-importer",
+    "description": "Companion to the Webmention plugin: batch-import public X/Twitter and LinkedIn responses with review, correct attribution, and avatars.",
+    "homepage": "https://github.com/courtneyr-dev/social-webmention-importer#readme",
+    "topics": [
+      "indieweb",
+      "linkedin",
+      "twitter",
+      "webmention",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": null
+  },
+  {
+    "repo": "courtneyr-dev/margin-sidenotes",
+    "description": "Responsive CSS anchor-positioned margin sidenotes for the native WordPress Footnotes block with author-controlled placement.",
+    "homepage": "https://courtneyr-dev.github.io/margin-sidenotes/",
+    "topics": [
+      "accessibility",
+      "block-theme",
+      "css-anchor-positioning",
+      "footnotes",
+      "sidenotes",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": "readme.txt",
+    "wporg": "trail-margin-notes"
+  },
+  {
+    "repo": "courtneyr-dev/post-colophon-block",
+    "description": "Standalone WordPress Block Directory plugin for a post colophon: AI Influence Level disclosure for text and media, process notes, sources, and license, saved as static HTML with optional collapsing.",
+    "homepage": "https://github.com/courtneyr-dev/post-colophon-block#readme",
+    "topics": [
+      "accessibility",
+      "ai-disclosure",
+      "colophon",
+      "gutenberg-block",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": "readme.txt"
+  },
+  {
+    "repo": "courtneyr-dev/article-changelog-block",
+    "description": "Standalone WordPress Block Directory plugin for dated article changelogs, corrections, and clarifications with accessible static HTML.",
+    "homepage": "https://github.com/courtneyr-dev/article-changelog-block#readme",
+    "topics": [
+      "accessibility",
+      "changelog",
+      "corrections",
+      "gutenberg-block",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": "readme.txt"
+  },
+  {
+    "repo": "courtneyr-dev/accessible-video-block",
+    "description": "Gutenberg block that emits [ableplayer] shortcode from a structured editor UI, with a JS-free inline transcript wrapper",
+    "homepage": "https://github.com/courtneyr-dev/accessible-video-block#readme",
+    "topics": [
+      "able-player",
+      "accessibility",
+      "captions",
+      "gutenberg-block",
+      "transcripts",
+      "video",
+      "wordpress",
+      "wordpress-plugin"
+    ],
+    "header": "readme.txt"
+  },
+  {
+    "repo": "courtneyr-dev/courtneyr-child",
+    "description": "Ollie child block theme for courtneyr.dev: zine styling and IndieWeb post kind templates.",
+    "homepage": "https://courtneyr.dev",
+    "topics": [
+      "block-theme",
+      "child-theme",
+      "indieweb",
+      "wordpress",
+      "wordpress-theme"
+    ],
+    "header": "style.css"
+  }
+]
