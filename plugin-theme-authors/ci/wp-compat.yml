@@ -136,7 +136,8 @@ jobs:
 
   # ───────────────────────────────────────────────────────────────────────────
   # Calls newer than your PHP floor. `php -l` finds syntax the floor can't parse, but a call to a
-  # function that arrived later is valid syntax and a fatal error when it runs.
+  # function that arrived later is valid syntax and a fatal error when it runs. This job finds only
+  # some newer syntax, so keep your exact floor in the php-versions matrix above, where `php -l` runs.
   # ───────────────────────────────────────────────────────────────────────────
   php-floor:
     name: PHP floor
@@ -166,15 +167,20 @@ jobs:
       # or class_exists() instead, or end the line with: // @phpstan-ignore function.notFound
       #
       # It doesn't see new methods on an object, new arguments, new constants outside a class, or
-      # anything in a vendor folder. It trusts WordPress to supply str_contains() and the rest of the list below, even if your
-      # "Requires at least" is older than the WordPress version that added them.
+      # anything in a vendor folder. It misses a lot of newer syntax, such as ?->, typed properties and
+      # `new` in a default value. It trusts WordPress to supply str_contains() and the rest of the list
+      # below, even if your "Requires at least" is older than the WordPress version that added them.
       - name: Check the code against the Requires PHP header
         # EDIT if your plugin lives in a subdirectory.
         working-directory: ./
         run: |
-          header='^(<\?php)?(\s|[/*#@])*Requires PHP:\s*[0-9]+(\.[0-9]+)*'
-          floor=$( { grep -hoiE "$header" ./*.php style.css || grep -hoiE "$header" readme.txt README.txt; } 2>/dev/null | head -1 | grep -oE '[0-9.]+$' || true)
-          [ -n "$floor" ] || { echo "::error::No 'Requires PHP' in a .php file here, in style.css or in readme.txt."; exit 1; }
+          # Only the file WordPress reads counts: a bundled library can have a "Requires PHP" of its own.
+          start='^(<\?php)?(\s|[/*#@])*'
+          floor=$(for file in ./*.php style.css; do
+            if grep -qiE "$start(Plugin|Theme) Name:" "$file"; then grep -m1 -oiE "${start}Requires PHP:\s*[0-9]+(\.[0-9]+)*" "$file"; fi
+          done 2>/dev/null | grep -oE '[0-9.]+$' | sort -V | head -1 || true)
+          [ -n "$floor" ] || floor=$(grep -hoiE "${start}Requires PHP:\s*[0-9]+(\.[0-9]+)*" readme.txt README.txt 2>/dev/null | head -1 | grep -oE '[0-9.]+$' || true)
+          [ -n "$floor" ] || { echo "::error::No 'Requires PHP' in the file with your Plugin Name header, in style.css or in readme.txt."; exit 1; }
           IFS=. read -r major minor patch <<< "$floor"
           oldest=$((major * 10000 + ${minor:-0} * 100 + ${patch:-0}))
           [ "$oldest" -ge 70100 ] || oldest=70100   # the oldest PHP that PHPStan knows
@@ -224,6 +230,14 @@ jobs:
 
           echo "Checking against PHP $floor (PHPStan's $oldest)"
           errors_on "$newest"   # first, so that a file it crashes on is left out of both
+          # A syntax error hides everything else in its file and shows on both versions, so the comparison would drop it.
+          jq -r --arg here "$here/" '.files | to_entries[] | (.key | ltrimstr($here)) as $file | .value.messages[]
+            | select(.identifier == "phpstan.parse") | "\($file):\(.line): \(.message)"' "$RUNNER_TEMP/php-$newest.json" > "$RUNNER_TEMP/unreadable.txt"
+          if [ -s "$RUNNER_TEMP/unreadable.txt" ]; then
+            cat "$RUNNER_TEMP/unreadable.txt"
+            echo "::error::PHPStan couldn't parse these files, so it didn't check them."
+            exit 1
+          fi
           errors_on "$oldest"
           # Only what the newest PHP fixes is about the PHP version. PHPStan words some errors differently on
           # each version, so errors compare by kind, except that a missing name compares by its text.

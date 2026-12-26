@@ -10,7 +10,7 @@ minutes.
 |---|---|
 | [`wp-compat.yml`](wp-compat.yml) | Test matrix across the WordPress and PHP versions you claim to support, **plus a nightly canary against trunk that opens an issue when core breaks you** |
 | **object cache leg** (in `wp-compat.yml`) | Runs your tests once more with a persistent object cache, where transients aren't rows in the options table |
-| **PHP floor job** (in `wp-compat.yml`) | Finds PHP functions, classes and syntax newer than your `Requires PHP` header |
+| **PHP floor job** (in `wp-compat.yml`) | Finds PHP functions and classes newer than your `Requires PHP` header, and some newer syntax |
 | **accessibility job** (in `wp-compat.yml`) | axe **and** pa11y against your screens on every push — two engines, different rule sets |
 | [`wp-beta.yml`](wp-beta.yml) | From Beta 1: compares the new build with your code, upgrades a site running it, and keeps one issue per release with what to check |
 | [`plugin-check.yml`](plugin-check.yml) | Plugin Check on every push, an audit of translated strings in PHP and JavaScript, readme.txt header validation, a "Tested up to is drifting" warning, and a check that your repo and wordpress.org agree on the field |
@@ -83,11 +83,19 @@ validate your `theme.json` against
 
 **The PHP lint step** is cheap and catches something tests can't: syntax valid on your dev PHP but a
 parse error on your declared floor. A parse error is a white screen, not a caught exception.
-The PHP floor job catches what the lint can't: a call to a function your floor doesn't have. It runs
-PHPStan at your floor and again at the newest PHP, and reports only the errors that go away. It
-doesn't understand `PHP_VERSION_ID` or `version_compare()`, so guard with `function_exists()` or add
-the ignore line shown in the file. It doesn't see new methods on an object, new arguments, new
-constants outside a class, or anything in a vendor folder.
+It only covers the versions in your `php:` matrix, so list your exact floor there.
+
+**The PHP floor job** catches what the lint can't: a call to a function your floor doesn't have. It
+runs PHPStan at your floor and again at the newest PHP, and reports only the errors that go away. It
+reads the floor from the file with your `Plugin Name` header, then `style.css`, then readme.txt. It
+fails if PHPStan can't parse a file, because nothing else in that file was checked.
+
+It finds only some newer syntax. It misses `?->`, `new` in a default value, `(I&J)|null`,
+`new A()->b()`, typed properties and `??=`, for example. The lint step finds those, but only when
+your exact floor is in the matrix. The job doesn't understand `PHP_VERSION_ID` or
+`version_compare()`, so guard with `function_exists()` or add the ignore line shown in the file. It
+doesn't see new methods on an object, new arguments, new constants outside a class, or anything in a
+vendor folder.
 
 **The object cache leg** proves that the cache started, not that your tests used it. It runs PHPUnit in one process, so it finds code that looks for transients in
 the options table. It doesn't find every stale value that one request leaves for the next.

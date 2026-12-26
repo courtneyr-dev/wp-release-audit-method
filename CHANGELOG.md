@@ -8,7 +8,7 @@ cadence rather than its own, so entries are grouped by what changed.
 ### Added: an object cache leg and a PHP floor job in the compatibility starter (2026-12-26)
 
 `plugin-theme-authors/ci/wp-compat.yml` runs your tests once more with SQLite Object Cache 1.7.0,
-and checks with PHPStan that you don't call anything newer than your `Requires PHP` header.
+and checks with PHPStan for functions, classes and some syntax newer than your `Requires PHP` header.
 `fixtures/compat/prove.py` runs both sets of steps, as written, on planted and clean plugins, and
 the PHP floor on Akismet, Classic Editor and bbPress as published. The self-test workflow runs it.
 

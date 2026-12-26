@@ -57,6 +57,14 @@ def published(slug):
     return pathlib.Path(TEMP) / "published" / slug
 
 
+def written(**files):
+    """A plugin written here instead of kept as a fixture, because the repository's PHP lint reads every fixture."""
+    where = pathlib.Path(tempfile.mkdtemp(dir=TEMP))
+    for name, text in files.items():
+        (where / f"{name}.php").write_text(text)
+    return where
+
+
 def forget():
     for f in CONTENT.glob(".ht.object-cache*"):
         f.unlink()
@@ -83,6 +91,13 @@ check("PHP floor, planted plugin", floor, "floor-planted", 1, [
     "\nplugin.php:21: Access to undefined constant ReflectionClassConstant::IS_FINAL"])
 check("PHP floor, clean plugin with its floor in readme.txt", floor, "floor-sound", 0, ["Checking against PHP 5.6 (PHPStan's 70100)", "Nothing newer"])
 check("PHP floor, no floor declared", floor, "cache", 1, ["No 'Requires PHP'"])
+MAIN = "<?php\n/**\n * Plugin Name: Written\n * Requires PHP: 7.4\n */\necho mb_trim( ' a ' );\n"
+check("PHP floor, a file PHPStan can't parse", floor, written(plugin=MAIN + "echo (;\n"), 1, [
+    "Checking against PHP 7.4", "\nplugin.php:7: Syntax error", "couldn't parse"])
+library = "<?php\n/**\n * Library Name: Bundled\n * Requires PHP: 8.4\n */\n"
+check("PHP floor, a library with its own floor sorts first", floor, written(plugin=MAIN, a_library=library), 1, [
+    "Checking against PHP 7.4", "\nplugin.php:6: Function mb_trim not found"])
+check("PHP floor, only a library declares one", floor, written(plugin=MAIN.replace("Requires PHP", "Needs"), a_library=library), 1, ["No 'Requires PHP'"])
 for slug, says in {"akismet": "PHP 7.2", "classic-editor": "PHP 5.2.4 (PHPStan's 70100)", "bbpress": "crashes on includes/common/attachments.php"}.items():
     where = published(slug)
     check(f"PHP floor, {slug} as published", floor, where, 0, [says, "Nothing newer"])
