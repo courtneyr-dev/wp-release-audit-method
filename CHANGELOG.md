@@ -5,6 +5,12 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: the upstream watch reads Forgejo and Gitea servers (2026-12-26)
+
+An `upstream` that starts with `https://` in `sources/upstream-watch.csv` is read from that server
+instead of GitHub. The first one is Awesome WordPress, Javier Casares's list of maintained
+WordPress tools.
+
 ### Added: "Tested up to" pull requests from beta results (2026-12-26)
 
 `scripts/bump-tested-up-to.py` takes a WordPress release, reads the issue the beta check keeps in
