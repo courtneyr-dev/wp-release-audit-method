@@ -65,7 +65,7 @@ def written(**files):
     return where
 
 
-def abilities(what, plugin, code, text, test=None, named="test-abilities.php", only_look=False, vendored=None, **env):
+def abilities(what, plugin, code, text, test=None, named="test-abilities.php", only_look=False, also=None, **env):
     """The abilities job's own two steps, on a plugin laid out the way `wp scaffold plugin-tests` does it."""
     where = pathlib.Path(tempfile.mkdtemp(dir=TEMP))
     files = {"plugin.php": plugin, "vendor/bin/phpunit": '#!/bin/sh\nexec "$PHPUNIT" --do-not-cache-result "$@"\n',
@@ -73,8 +73,7 @@ def abilities(what, plugin, code, text, test=None, named="test-abilities.php", o
              "tests/bootstrap.php": (HERE / "../abilities/bootstrap.php").read_text().replace("/abilities.php", "/../plugin.php")}
     if test:
         files[f"tests/{named}"] = test
-    if vendored:
-        files["vendor/acme/abilities.php"] = vendored
+    files.update(also or {})
     for name, content in files.items():
         (where / name).parent.mkdir(parents=True, exist_ok=True)
         (where / name).write_text(content)
@@ -145,10 +144,15 @@ abilities("test file in a plugin with none", NONE, 1, ["./tests/test-abilities.p
 abilities("plugin with some and no test", NONE + CALL, 1, ["./plugin.php:4\n", "nothing tests them"])
 abilities("plugin with some and the starter test untouched", SOUND.replace("myplugin/", "acme/"), 1, ["Registered, apart from core's: acme/list-items, acme/read-log, acme/rename-item."], STARTER, FAULT="")
 abilities("plugin with some, and the wrong PREFIX", SOUND, 1, ["ran and tested no ability"], NO_CASES, FAULT="")
-abilities("a package registers them", "<?php\n/* Plugin Name: P */\nrequire __DIR__ . '/vendor/acme/abilities.php';\n", 0, ["::notice::Abilities tested: 3."], STARTER, vendored=SOUND, FAULT="")
+abilities("a package registers them", "<?php\n/* Plugin Name: P */\nrequire __DIR__ . '/vendor/acme/abilities.php';\n", 0, ["::notice::Abilities tested: 3."], STARTER, also={"vendor/acme/abilities.php": SOUND}, FAULT="")
 abilities("indented final class", SOUND, 0, ["::notice::Abilities tested: 3."], STARTER.replace("\nclass Test_", "\n\tfinal class Test_"), FAULT="")
 # PHP won't let a readonly class extend WP_UnitTestCase, so this one goes no further than finding the name.
 abilities("final readonly class", SOUND, 0, ["found=1\nclass=Test_Abilities\n"], STARTER.replace("\nclass Test_", "\nfinal readonly class Test_"), only_look=True)
 abilities("class name it can't read", SOUND, 1, ["::error::Couldn't read the class name in ./tests/test-abilities.php"], STARTER.replace("\nclass Test_", "\n#[Small] class Test_"), FAULT="")
+abilities("a folder that only starts with vendor", NONE, 1, ["./includes/vendor-dashboard/abilities.php:2\n", "nothing tests them"], also={"includes/vendor-dashboard/abilities.php": "<?php\n" + CALL})
+abilities("a package with a prefix, and no test", NONE, 0, ["::notice::No abilities to test"], also={"vendor-prefixed/acme/abilities.php": "<?php\n" + CALL, "vendor_prefixed/acme/abilities.php": "<?php\n" + CALL})
+REFUSES = "public function test_refuses_everyone_else_with_403( $name ) {\n"
+assert STARTER.count(REFUSES) == 1
+abilities("test that never calls the ability", SOUND, 1, ["This test did not perform any assertions"], STARTER.replace(REFUSES, REFUSES + "\t\treturn;\n"), FAULT="")
 abilities("test in a file that phpunit.xml leaves out", SOUND, 1, ["PHPUnit didn't run Test_Abilities"], STARTER, "AbilitiesTest.php", FAULT="")
 sys.exit(bool(bad))
