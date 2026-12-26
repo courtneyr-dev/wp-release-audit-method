@@ -36,4 +36,5 @@ try output test_runs_for_someone_allowed_and_matches_its_output_schema 'has inva
 try output-hidden test_runs_for_someone_allowed_and_matches_its_output_schema 'output[0] is not of type string'
 try open test_refuses_everyone_else_with_403 'should refuse this subscriber'
 try in-callback test_refuses_everyone_else_with_403 'should refuse this author'
+try late-403 test_refuses_everyone_else_with_403 'told this author yes'
 exit "$bad"

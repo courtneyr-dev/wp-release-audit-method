@@ -142,12 +142,25 @@ class Test_Abilities extends WP_UnitTestCase {
 				$answer['status'],
 				"$name should refuse this $role. A 200 means permission_callback let them in: check the capability for the item itself there, not in execute_callback. It answered: " . wp_json_encode( $answer['data'] )
 			);
+			// A client can ask before it runs anything, so a 403 from execute_callback comes too late.
+			$this->assertFalse(
+				$this->may_run( $name, $input ),
+				"$name told this $role yes and then refused. Check the capability for the item itself in permission_callback."
+			);
 		}
 	}
 
 	private function ability( $name ) {
 		$this->assertTrue( wp_has_ability( $name ), "$name is not registered." );
 		return wp_get_ability( $name );
+	}
+
+	/** What the ability answers when asked first. Core hands the callback prepared input, so this does too. */
+	private function may_run( $name, $input ) {
+		$ability = $this->ability( $name );
+		$input   = method_exists( $ability, 'prepare_input' ) ? $ability->prepare_input( $input ) : $ability->normalize_input( $input );
+		$this->assertNotWPError( $input, "$name can't use the input in its case." );
+		return true === $ability->check_permissions( $input );
 	}
 
 	private function user( $role ) {
@@ -164,7 +177,7 @@ class Test_Abilities extends WP_UnitTestCase {
 		$annotations = $ability->get_meta_item( 'annotations' );
 
 		if ( ! self::cases()[ $name ]['rest'] ) {
-			if ( true !== $ability->check_permissions( $input ) ) {
+			if ( ! $this->may_run( $name, $input ) ) {
 				return array( 'status' => 403, 'data' => null );
 			}
 			$result = $ability->execute( $input );

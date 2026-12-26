@@ -49,6 +49,48 @@ jobs:
             security
             accessibility
 
+  # Plugin Check reads translated strings in PHP only. This also reads JavaScript, and
+  # notices plurals that don't match and two different notes to translators for one string.
+  # It skips files with syntax errors, TypeScript, *.min.js, and the test, tests, vendor and
+  # node_modules folders. It also skips strings that use another text domain.
+  translations:
+    name: Translation strings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.37.2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Download WP-CLI and check it
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/wp-cli.phar" https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar
+          echo "1483f4d6e463633adf961044b8dee3d231e74a5b44351cc37705ae42d48314262bd8f026218347211fab8b515d270f678d9665b97359de90c050403c70b6b66d  $RUNNER_TEMP/wp-cli.phar" | sha512sum -c -
+
+      # The audit reads only strings in the plugin's own text domain, which it takes from the
+      # header, and it exits 0 whatever it finds. So check the header, then read what it prints.
+      - name: Audit translated strings
+        # EDIT if your plugin lives in a subdirectory.
+        working-directory: ./
+        run: |
+          main=$(grep -lE '^(<\?php)?(\s|[/*#@])*Plugin Name:' ./*.php | head -1)
+          [ -n "$main" ] || { echo "::error::No .php file here has a 'Plugin Name' header, so nothing was checked."; exit 1; }
+          grep -qE '^(<\?php)?(\s|[/*#@])*Text Domain:\s*[A-Za-z0-9]' "$main" \
+            || { echo "::error::$main has no 'Text Domain' header, so nothing was checked."; exit 1; }
+          # EDIT: add --exclude=build if you commit built files.
+          php "$RUNNER_TEMP/wp-cli.phar" i18n audit . --format=github-actions > "$RUNNER_TEMP/i18n.txt" \
+            || { cat "$RUNNER_TEMP/i18n.txt"; echo "::error::wp i18n audit didn't finish, so nothing was checked."; exit 1; }
+          cat "$RUNNER_TEMP/i18n.txt"
+          if grep -q '^::warning' "$RUNNER_TEMP/i18n.txt"; then
+            echo "::error::Fix the translation problems listed above."
+            exit 1
+          fi
+          echo "No translation problems found."
+
   readme:
     name: readme.txt sanity
     runs-on: ubuntu-latest

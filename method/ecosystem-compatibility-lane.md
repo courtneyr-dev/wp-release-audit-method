@@ -3,7 +3,7 @@ title: "Ecosystem compatibility lane — the release is fine and the site still 
 type: method
 status: active
 created: '2026-08-21'
-updated: '2026-08-23'
+updated: '2026-12-26'
 tags:
   - wordpress
   - release-audit
@@ -146,6 +146,37 @@ gh search issues --repo <owner>/<repo> "7.2" --state open --limit 20
 
 An open issue naming the next core version, filed by someone else, with a proposed fix, is
 the cheapest finding you will ever import. Read it before you build a single fixture.
+
+## Count the plugins a core change can reach
+
+[Veloria](https://veloria.dev) searches the code of the plugins on WordPress.org and reports each
+one's install count. Use it when a release deprecates or removes something, to see which popular
+plugins to test first:
+
+```bash
+# Start the search. The answer holds an "id".
+curl -sS https://veloria.dev/api/v1/search/ -H 'Content-Type: application/json' \
+  -d '{"term":"wp_sitemaps_stylesheet_(url|index_url|content|index_content|css)","repo":"plugins","file_match":"\\.php$","public":false}'
+
+# A few seconds later: the status, then installs, matches and plugin, largest first.
+curl -sS https://veloria.dev/api/v1/search/<id> -H 'Content-Type: application/json' |
+  jq -r '.status, (.results.results // [] | sort_by(-.active_installs)[] | [.active_installs, .total_matches, .slug] | @tsv)'
+```
+
+Those are the five sitemap filters WordPress 7.2 deprecated. On 2026-12-26 the search found 50
+matches in 17 plugins with about 1.24 million installs together. Polylang has 900,000 of them.
+
+- **A match is a line to read, not a broken plugin.** One of the 17 is Plugin Check, which only
+  lists the filters' names, and several matches are comments. Calls behind a version check count
+  too. Each match comes with its file, line number and text under `.results.results[].matches`.
+- **`"public":false` keeps your search off the site's public list.** Leaving it out publishes it.
+  Don't search for code that isn't public either way.
+- **It covers WordPress.org only**, so premium plugins are missing here as well.
+- **Read the status first.** `queued` with no plugins under it isn't "no matches". The API allows
+  10 searches a minute.
+
+Veloria is Peter Booker's work, under the MIT license
+([API reference](https://github.com/PeterBooker/veloria/blob/main/docs/api.md)).
 
 ## Alignment with Trac #65920 — and what it structurally cannot cover
 

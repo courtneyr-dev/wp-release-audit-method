@@ -13,8 +13,10 @@ Exit code is the number of failing checks.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -586,6 +588,59 @@ def check_release_focus():
     report("release-focus controls", bad)
 
 
+# ── 12b4. State-snapshot controls ────────────────────────────────────────────
+def check_state_snapshot():
+    """A snapshot that failed must never read as "no difference".
+
+    A stand-in `wp` answers for the site, so this needs no WordPress. Stand-ins for `sort` and
+    `comm` that fail show what the script does when a step breaks.
+    """
+    bad = []
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "site/wp-includes").mkdir(parents=True)
+        (d / "site/wp-includes/version.php").write_text("<?php\n")
+
+        def stand_in(folder, name, body):
+            (d / folder).mkdir(exist_ok=True)
+            (d / folder / name).write_text(f"#!/bin/bash\n{body}\n")
+            (d / folder / name).chmod(0o755)
+
+        stand_in("bin", "wp", 'case "$*" in *"core version"*) echo 9.9 ;; *state-end*) cat "$ANSWER" ;; *) echo home=http://localhost ;; esac')
+        stand_in("no-sort", "sort", "exit 2")
+        for which in ("-13", "-23"):  # one of the two comparisons fails, the other works
+            stand_in(f"no-comm{which}", "comm", f'[ "$1" != {which} ] || exit 2\nexec {shutil.which("comm")} "$@"')
+        (d / "whole").write_text("state option siteurl\nstate option kept\nstate-end 2\n")
+        (d / "cut").write_text("state option siteurl\nstate-end 2\n")
+        (d / "same.txt").write_text("option kept\noption siteurl\n")
+        (d / "less.txt").write_text("option siteurl\n")
+        (d / "more.txt").write_text("option kept\noption lost\noption siteurl\n")
+        (d / "empty.txt").write_text("")
+
+        def case(what, since, code, says, answer="whole", broken=None):
+            path = [str(d / broken)] if broken else []
+            env = {**os.environ, "PATH": os.pathsep.join([*path, str(d / "bin"), os.environ["PATH"]]),
+                   "WP_AUDIT_CLI_DISPOSABLE": "1", "ANSWER": str(d / answer)}
+            r = subprocess.run(["bash", str(ROOT / "scripts/state-snapshot.sh"), "--env=cli", str(d / "site"), *since],
+                               capture_output=True, text=True, env=env)
+            if r.returncode != code or says not in r.stdout + r.stderr:
+                bad.append(f"{what}: exit {r.returncode}, wanted {code} and '{says}'")
+
+        since = lambda name: [f"--since={d / name}"]
+        case("a list", [], 0, "option kept")
+        case("the same list", since("same.txt"), 0, "no difference (2 names)")
+        case("a new name", since("less.txt"), 3, "+ option kept")
+        case("a name that's gone", since("more.txt"), 3, "- option lost")
+        case("--since= with no file", ["--since="], 1, "needs a file")
+        case("an empty file", since("empty.txt"), 1, "isn't a complete snapshot")
+        case("a list cut short", [], 1, "incomplete", answer="cut")
+        case("looking for new names fails", since("same.txt"), 1, "could not compare", broken="no-comm-13")
+        case("looking for lost names fails", since("same.txt"), 1, "could not compare", broken="no-comm-23")
+        case("sort fails", [], 1, "could not sort", broken="no-sort")
+        case("sort fails with --since", since("same.txt"), 1, "could not sort", broken="no-sort")
+    report("state-snapshot controls", bad)
+
+
 # ── 12c. Hosting-test participation controls ─────────────────────────────────
 def check_hosting_participation():
     """The participation collector's twelve scenario classes, offline.
@@ -648,6 +703,7 @@ def main():
     check_vuln_baseline()
     check_bump_tested_up_to()
     check_release_focus()
+    check_state_snapshot()
     check_hosting_participation()
     check_driver_conformance()
 
