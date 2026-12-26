@@ -129,13 +129,15 @@ release, and it costs one scripted pass.
 
 > [!WARNING]
 > **The probe half is exercised on a fixture. Ginder's script itself is not, and it runs
-> against production.** On 2026-08-24 this repo ran its own CLI-only adaptation against a
+> against production.** On 2026-08-24 this repo ran its own adaptation over WP-CLI against a
 > disposable DDEV fixture and both controls passed — the seeded fatal was caught, a clean
 > fixture came back clean, and an aborted probe left every core file byte-identical
-> ([the run](../method/preflight-core-probe.md#what-ran-2026-08-24)). That is **not** the same
-> as having exercised the original, which additionally probes over HTTP, writes a temporary
-> executable file into the live web root, applies the update, and restores on failure. None
-> of that has been run here.
+> ([the run](../method/preflight-core-probe.md#what-ran-2026-08-24)). On 2026-09-01 the
+> adaptation gained an HTTP check, which now decides the result, and a third control
+> ([that run](../method/preflight-core-probe.md#the-http-half-and-a-third-control--2026-09-01)).
+> That is **not** the same as having exercised the original, which runs on a live site, writes
+> a temporary executable file into its web root, applies the update, and restores on failure.
+> None of that has been run here.
 >
 > Read the original before you point any derivative at a client site, and back up first
 > regardless — runbook step 1 below is not optional because you have a probe.

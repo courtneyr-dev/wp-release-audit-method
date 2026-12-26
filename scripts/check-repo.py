@@ -529,6 +529,18 @@ def check_vuln_baseline():
     report("vuln-baseline controls", bad)
 
 
+# ── 12b3. "Tested up to" pull request controls ───────────────────────────────
+def check_bump_tested_up_to():
+    """A bump without a passing beta result tells users something nobody checked."""
+    script = ROOT / "scripts" / "bump-tested-up-to.py"
+    r = subprocess.run([sys.executable, str(script), "--control"],
+                       capture_output=True, text=True)
+    bad = []
+    if r.returncode != 0:
+        bad = [l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip()]
+    report("bump-tested-up-to controls", bad)
+
+
 # ── 12b2. Release-focus controls ─────────────────────────────────────────────
 def check_release_focus():
     """One planted change of every kind, and one extension that touches none of them.
@@ -634,6 +646,7 @@ def main():
     check_ecosystem_signals()
     check_upstream_watch()
     check_vuln_baseline()
+    check_bump_tested_up_to()
     check_release_focus()
     check_hosting_participation()
     check_driver_conformance()
