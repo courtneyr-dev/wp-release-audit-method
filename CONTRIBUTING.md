@@ -4,10 +4,11 @@
 
 The best improvements to this method have come from running it and noticing something — a
 script that lied, a missing cell, an instruction that assumed the wrong environment. If that's
-you, there are three doors, lowest-friction first:
+you, there are four doors, lowest-friction first:
 
 | You have… | Use | Bar |
 |---|---|---|
+| A result from the [plugin beta check](plugin-theme-authors/ci/README.md) | [**Beta check result**](.github/ISSUE_TEMPLATE/beta-check.yml) | None. "Nothing got worse" counts |
 | A quick note — "I ran it and X" | [**Field report**](.github/ISSUE_TEMPLATE/field-report.yml) | None. A sentence. Refuted/inconclusive welcome |
 | A specific change, ideally with what happened when you ran it | [**Method improvement**](.github/ISSUE_TEMPLATE/method-improvement.yml) | Show the run if you have one |
 | The change already made | A **pull request** (the [template](.github/pull_request_template.md) walks you through it) | Controls if it's a detector; a green `check-repo.py` |

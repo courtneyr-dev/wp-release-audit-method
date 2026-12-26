@@ -1,0 +1,39 @@
+name: Beta check result
+description: You ran the beta check on your plugin or theme. Passing counts too.
+title: "[Beta check] "
+labels: [ "beta-check" ]
+body:
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin or theme
+      description: Name, and a link if it's public.
+    validations: { required: true }
+  - type: input
+    id: build
+    attributes:
+      label: WordPress build
+      placeholder: "7.3-beta1"
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: What happened?
+      options:
+        - Nothing got worse
+        - It found something in my plugin or theme
+        - It found something that looks like a WordPress bug
+        - The check itself broke
+    validations: { required: true }
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything to add? (optional)
+      description: A link to the run or issue helps. Leave out private code and client names.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Before submitting
+      options:
+        - label: This isn't a security vulnerability. Those go privately to the plugin's author, or to HackerOne for WordPress itself.
+          required: true
