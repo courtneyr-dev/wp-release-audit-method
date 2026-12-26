@@ -237,20 +237,30 @@ def open_pr_for(repo, version, files=()):
 
 
 def changes(diff):
+    """The changed lines, for printing. It drops mode changes and binary files, so never compare with it."""
     return [line for line in diff.splitlines() if re.match(r"\+\+\+ |[-+](?![-+]{2} )", line)]
 
 
-def pushed_before(clone, base, branch, diff):
-    """Whether an earlier run pushed this branch and then failed to open the pull request."""
+def pushed_before(clone, branch):
+    """Whether an earlier run pushed this same edit and then failed to open the pull request.
+
+    Only a branch that is one commit on today's base, with exactly the tree the edit gives, is ours.
+    """
     if not sh("git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=clone).strip():
         return False
-    deepen = ["--unshallow"] if sh("git", "rev-parse", "--is-shallow-repository", cwd=clone).strip() == "true" else []
-    sh("git", "fetch", "-q", *deepen, "origin", f"refs/heads/{base}:refs/remotes/origin/{base}",
-       f"refs/heads/{branch}:refs/remotes/origin/{branch}", cwd=clone)
-    there = sh("git", "diff", "-U0", "--no-color", "--no-ext-diff", f"origin/{base}...origin/{branch}", cwd=clone)
-    if changes(there) != changes(diff):
-        raise Failed(f"the branch {branch} is there with other changes and no pull request. Open one or delete it")
-    return True
+    there = f"refs/remotes/origin/{branch}"
+    sh("git", "fetch", "-q", "--depth", "2", "origin", f"+refs/heads/{branch}:{there}", cwd=clone)
+    header = sh("git", "cat-file", "commit", there, cwd=clone).split("\n\n")[0].splitlines()
+    parents = [line.split()[1] for line in header if line.startswith("parent ")]
+    sh("git", "add", "-u", cwd=clone)
+    ours = sh("git", "write-tree", cwd=clone).strip()
+    if parents != [sh("git", "rev-parse", "HEAD", cwd=clone).strip()]:
+        why = "it isn't one commit on the current default branch"
+    elif sh("git", "rev-parse", f"{there}^{{tree}}", cwd=clone).strip() != ours:
+        why = "its files differ from this change"
+    else:
+        return True
+    raise Failed(f"the branch {branch} is there without a pull request, and {why}. Open one for it, or delete it")
 
 
 def one(entry, version, title, open_pr):
@@ -283,7 +293,7 @@ def one(entry, version, title, open_pr):
         other = open_pr_for(repo, version, files)
         if other:
             return "EXISTS", other + note, ""
-        pushed = pushed_before(clone, base, branch, diff)
+        pushed = pushed_before(clone, branch)
         if not open_pr:
             return "READY", f"{source}; {len(files)} file(s) to change{note}", diff
         if not pushed:
@@ -412,6 +422,27 @@ def control():
     def branch(name):
         return "tested-up-to-7.2" in sh("git", "branch", "--list", cwd=tmp / f"o/{name}.git")
 
+    def tamper(how):
+        """Change the pushed branch. Commits and bases are added empty, so only the history differs."""
+        work, bare, ref = tmp / "other", tmp / "o/fx.git", "refs/heads/tested-up-to-7.2"
+        sh("git", "clone", "-q", "-b", "main" if how == "base" else "tested-up-to-7.2", str(bare), str(work))
+        if how in ("commit", "base"):
+            sh("git", "commit", "-q", "--allow-empty", "-m", "more", cwd=work)
+        elif how == "merge":
+            tree, first = (sh("git", "rev-parse", r, cwd=work).strip() for r in ("HEAD^{tree}", "HEAD^"))
+            other = sh("git", "commit-tree", tree, "-m", "other", cwd=work).strip()
+            merged = sh("git", "commit-tree", tree, "-p", first, "-p", other, "-m", "merge", cwd=work).strip()
+            sh("git", "reset", "-q", "--soft", merged, cwd=work)
+        else:
+            if how == "mode":
+                sh("git", "update-index", "--chmod=+x", "readme.txt", cwd=work)
+            else:
+                (work / f"{how}.bin").write_bytes(b"\0\1" if how == "binary" else b"more\n")
+                sh("git", "add", f"{how}.bin", cwd=work)
+            sh("git", "commit", "-q", "--amend", "--no-edit", cwd=work)
+        sh("git", "fetch", "-q", str(work), "+HEAD:" + ("refs/heads/main" if how == "base" else ref), cwd=bare)
+        shutil.rmtree(work)
+
     passed = [issue(1)]
     dup = [issue(3, site="**Could not finish**", run=5), issue(4, run=9), issue(2, unit="**Failed**, with the 7.2 test library", run=1)]
     cells = (
@@ -457,8 +488,12 @@ def control():
         ("the next release failed, opened", old, [issue(1), issue(2, "7.3-beta1", site="**Something got worse**", release="7.3", run=5)],
          ["--open"], 0, "OPENED   o/fx", {"runs": [ran(5, "failure"), ran(1)]}),
         ("branch pushed, pull request failed, opened", old, passed, ["--open"], 0, "OPENED   o/fx", {"left behind": "as pushed"}),
-        ("branch there with other changes", old, passed, ["--open"], 1, "is there with other changes",
-         {"left behind": "and changed"}),
+        ("branch with a mode change added", old, passed, ["--open"], 1, "its files differ", {"left behind": "mode"}),
+        ("branch with a binary file added", old, passed, ["--open"], 1, "its files differ", {"left behind": "binary"}),
+        ("branch with a line added", old, passed, ["--open"], 1, "its files differ", {"left behind": "line"}),
+        ("branch with a commit added", old, passed, ["--open"], 1, "isn't one commit", {"left behind": "commit"}),
+        ("branch on an older base", old, passed, ["--open"], 1, "isn't one commit", {"left behind": "base"}),
+        ("branch with a second parent", old, passed, ["--open"], 1, "isn't one commit", {"left behind": "merge"}),
         ("an error object is named", old, {"message": "Server Error"}, [], 1, "ERROR    o/fx: GitHub's answer for repos/o/fx/issues isn't a list", {}),
         ("an error object with exit 0", old, {"message": "Server Error"}, [], 1, "READY    o/next: #1 passed", {"repos": ["o/fx", "o/next"]}),
     )
@@ -481,13 +516,8 @@ def control():
                     run([*args, "--config", str(config)])
                 github["create fails"] = False
                 del os.environ["GIT_COMMITTER_DATE"]
-                if more["left behind"] == "and changed":
-                    work = tmp / "other"
-                    sh("git", "clone", "-q", "-b", "tested-up-to-7.2", str(tmp / "o/fx.git"), str(work))
-                    (work / "AGENTS.md").write_text("more\n", encoding="utf-8")
-                    sh("git", "commit", "-qam", "more", cwd=work)
-                    sh("git", "push", "-q", "origin", "HEAD", cwd=work)
-                    shutil.rmtree(work)
+                if more["left behind"] != "as pushed":
+                    tamper(more["left behind"])
             opened[:], before = [], branch("fx")
             buf.truncate(0)
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
