@@ -107,7 +107,7 @@ add_action(
 						return true;
 					}
 					// Asks about the site, not about this item.
-					if ( 'in-callback' === $fault ) {
+					if ( in_array( $fault, array( 'in-callback', 'late-403' ), true ) ) {
 						return current_user_can( 'edit_posts' );
 					}
 					return current_user_can( 'edit_post', $input['id'] );
@@ -115,6 +115,9 @@ add_action(
 				'execute_callback'    => function ( $input ) use ( $fault ) {
 					if ( 'in-callback' === $fault && ! current_user_can( 'edit_post', $input['id'] ) ) {
 						return array( 'success' => false, 'message' => 'You cannot edit this item.' );
+					}
+					if ( 'late-403' === $fault && ! current_user_can( 'edit_post', $input['id'] ) ) {
+						return new WP_Error( 'cannot_edit', 'You cannot edit this item.', array( 'status' => 403 ) );
 					}
 					return array( 'success' => (bool) wp_update_post( array( 'ID' => $input['id'], 'post_title' => sanitize_text_field( $input['title'] ) ) ) );
 				},
