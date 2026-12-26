@@ -5,6 +5,25 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: an object cache leg and a PHP floor job in the compatibility starter (2026-12-26)
+
+`plugin-theme-authors/ci/wp-compat.yml` runs your tests once more with SQLite Object Cache 1.7.0,
+and checks with PHPStan for functions, classes and some syntax newer than your `Requires PHP` header.
+`fixtures/compat/prove.py` runs both sets of steps, as written, on planted and clean plugins, and
+the PHP floor on Akismet, Classic Editor and bbPress as published. The self-test workflow runs it.
+
+### Added: a check of translated strings in the Plugin Check starter (2026-12-26)
+
+`plugin-theme-authors/ci/plugin-check.yml` runs `wp i18n audit` from WP-CLI 3.0.1 and fails when it
+finds a problem. The command exits 0 either way. It reads JavaScript, which Plugin Check doesn't.
+It doesn't find text that was never wrapped for translation.
+
+### Added: a before-and-after list of what a site stores (2026-12-26)
+
+`scripts/state-snapshot.sh` lists a site's options, cron events, rewrite patterns, tables, roles,
+capabilities, meta keys, taxonomies and post types. With `--since` it compares that list with an
+earlier one, which shows what a plugin left after you uninstalled it.
+
 ### Added: a monthly check for repository drift (2026-12-26)
 
 `scripts/repo-drift.py` compares each repository's description, homepage and topics with
