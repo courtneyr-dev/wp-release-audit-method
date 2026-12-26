@@ -34,7 +34,7 @@ jobs:
   # The supported matrix: does it work on what you claim to support?
   # ───────────────────────────────────────────────────────────────────────────
   matrix:
-    name: WP ${{ matrix.wp }} / PHP ${{ matrix.php }}${{ matrix.multisite && ' / multisite' || '' }}
+    name: WP ${{ matrix.wp }} / PHP ${{ matrix.php }}${{ matrix.multisite && ' / multisite' || '' }}${{ matrix.object_cache && ' / object cache' || '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -44,11 +44,17 @@ jobs:
         # EDIT: your Requires PHP floor and the newest version you support.
         php: [ '7.4', '8.3' ]
         multisite: [ false ]
+        object_cache: [ false ]
         include:
           # One multisite cell. Delete if you don't claim multisite support.
           - wp: 'latest'
             php: '8.3'
             multisite: true
+          # One cell with a persistent object cache, which many hosts turn on. Transients live there
+          # instead of in the options table, so code that reads or deletes option rows finds nothing.
+          - wp: 'latest'
+            php: '8.3'
+            object_cache: true
         exclude:
           # Old PHP with new WordPress isn't a combination real users have.
           - wp: 'latest'
@@ -74,7 +80,7 @@ jobs:
         uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
         with:
           php-version: ${{ matrix.php }}
-          extensions: mysqli, gd, zip
+          extensions: mysqli, gd, zip, sqlite3
           tools: composer, wp-cli
           coverage: none
 
@@ -98,17 +104,80 @@ jobs:
               exit 1
             }
 
+      - name: Turn on the object cache
+        if: matrix.object_cache
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/object-cache.zip" https://downloads.wordpress.org/plugin/sqlite-object-cache.1.7.0.zip
+          unzip -q -o "$RUNNER_TEMP/object-cache.zip" -d "$RUNNER_TEMP"
+          cp "$RUNNER_TEMP/sqlite-object-cache/assets/drop-in/object-cache.php" "${WP_CORE_DIR:-/tmp/wordpress}/wp-content/"
+
       - name: Run tests
         env:
           WP_MULTISITE: ${{ matrix.multisite && 1 || 0 }}
         # EDIT: your actual test command.
         run: composer run test || vendor/bin/phpunit
 
+      # Without this, a cache that never started would look like a pass.
+      - name: Check that the tests used the object cache
+        if: matrix.object_cache
+        run: |
+          ls "${WP_CORE_DIR:-/tmp/wordpress}"/wp-content/.ht.object-cache*.sqlite \
+            || { echo "::error::The tests ran without the object cache."; exit 1; }
+
       # A PHP parse error is a white screen, not a graceful failure. This catches
       # syntax that is valid on your dev PHP but invalid on your declared floor.
       - name: Lint every PHP file against this PHP version
         run: find . -name '*.php' -not -path './vendor/*' -not -path './node_modules/*' -print0
              | xargs -0 -n1 -P4 php -l > /dev/null
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # Calls newer than your PHP floor. `php -l` finds syntax the floor can't parse, but a call to a
+  # function that arrived later is valid syntax and a fatal error when it runs.
+  # ───────────────────────────────────────────────────────────────────────────
+  php-floor:
+    name: PHP floor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
+        with:
+          php-version: '8.3'
+          tools: composer
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: |
+          [ ! -f composer.json ] || composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Install PHPStan outside the repository
+        run: composer require --quiet --no-interaction --working-dir="$RUNNER_TEMP" "phpstan/phpstan:^2.0" "szepeviktor/phpstan-wordpress:^2.0"
+
+      # Level 0 also reports classes it can't find. EDIT: if yours come from another plugin, put a
+      # copy of that plugin in $RUNNER_TEMP and list its folder under scanDirectories.
+      - name: Check the code against the Requires PHP header
+        run: |
+          floor=$(grep -hoiE 'Requires PHP:\s*[0-9]+(\.[0-9]+)*' ./*.php style.css 2>/dev/null | head -1 | grep -oE '[0-9.]+$' || true)
+          [ -n "$floor" ] || { echo "::error::No 'Requires PHP' header in a .php file here or in style.css."; exit 1; }
+          IFS=. read -r major minor patch <<< "$floor"
+          cat > "$RUNNER_TEMP/php-floor.neon" <<NEON
+          includes:
+            - vendor/szepeviktor/phpstan-wordpress/extension.neon
+          parameters:
+            level: 0
+            phpVersion: $((major * 10000 + ${minor:-0} * 100 + ${patch:-0}))
+            paths:
+              - "$PWD"
+            excludePaths:
+              analyse:
+                - "*/vendor/*"
+                - "*/node_modules/*"
+                - "*/tests/*"
+          NEON
+          echo "Checking against PHP $floor"
+          "$RUNNER_TEMP/vendor/bin/phpstan" analyse --no-progress --memory-limit=1G --configuration="$RUNNER_TEMP/php-floor.neon"
 
   # ───────────────────────────────────────────────────────────────────────────
   # The canary: does it still work on WordPress trunk?

@@ -228,7 +228,7 @@ jobs:
       - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
         with:
           php-version: '8.3'
-          extensions: mysqli
+          extensions: mysqli, sqlite3
           coverage: none
           tools: composer:v2
         env:
@@ -246,6 +246,11 @@ jobs:
           for version in 7.1.5 7.2; do
             bash scripts/plugin-beta-tests.sh "$version" fixtures/abilities bash prove.sh
           done
+
+      - name: Run the object cache and PHP floor steps of wp-compat.yml on planted and clean plugins
+        run: |
+          export PHPUNIT="$RUNNER_TEMP/vendor/bin/phpunit" WP_TESTS_PHPUNIT_POLYFILLS_PATH="$RUNNER_TEMP/vendor/yoast/phpunit-polyfills"
+          bash scripts/plugin-beta-tests.sh 7.2 fixtures/compat python3 prove.py
 
   surface-inventory:
     name: Tool smoke test

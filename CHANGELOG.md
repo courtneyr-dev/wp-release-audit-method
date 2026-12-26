@@ -5,6 +5,13 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: an object cache leg and a PHP floor job in the compatibility starter (2026-12-26)
+
+`plugin-theme-authors/ci/wp-compat.yml` runs your tests once more with SQLite Object Cache 1.7.0,
+and checks with PHPStan that you don't call anything newer than your `Requires PHP` header.
+`fixtures/compat/prove.py` runs both sets of steps, as written, on planted and clean plugins. The
+self-test workflow runs it.
+
 ### Added: a starter test for the Abilities API (2026-12-25)
 
 `plugin-theme-authors/starter-tests/phpunit/test-abilities.php` runs every ability a plugin
