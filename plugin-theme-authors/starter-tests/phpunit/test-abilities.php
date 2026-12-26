@@ -7,8 +7,7 @@
  * doesn't say it's a read makes a client ask for permission first.
  *
  * EDIT: PREFIX and cases(). If an ability calls another site, answer for it in set_up() with the
- * pre_http_request filter. If your plugin registers no abilities, leave this file as it is: it says so
- * and passes. The day you register one, it fails until you fill it in.
+ * pre_http_request filter. If your plugin registers no abilities, delete this file.
  */
 
 class Test_Abilities extends WP_UnitTestCase {
@@ -61,46 +60,19 @@ class Test_Abilities extends WP_UnitTestCase {
 		if ( ! function_exists( 'wp_get_abilities' ) ) {
 			$this->markTestSkipped( 'The Abilities API arrived in WordPress 6.9.' );
 		}
-		if ( '' !== (string) $this->dataName() && self::nothing_to_test() ) {
-			$this->markTestSkipped( 'This plugin registers no abilities.' );
-		}
 	}
 
 	public static function names() {
-		$names = array_keys( self::cases() ) ?: array( 'no abilities' );
+		$names = array_keys( self::cases() );
 		return array_combine( $names, array_map( fn( $name ) => array( $name ), $names ) );
 	}
 
-	/** Two pieces, so that replacing the example's name everywhere in this file doesn't change it here. */
-	private static function is_unedited() {
-		return 'my' . 'plugin/' === self::PREFIX;
-	}
-
-	/** This plugin's abilities. Before PREFIX is edited, that's every ability that isn't core's. */
-	private static function registered() {
-		return array_values(
-			array_filter(
-				array_keys( wp_get_abilities() ),
-				fn( $name ) => self::is_unedited() ? ! str_starts_with( $name, 'core/' ) : str_starts_with( $name, self::PREFIX )
-			)
-		);
-	}
-
-	private static function nothing_to_test() {
-		return ! self::registered() && ( self::is_unedited() || ! self::cases() );
-	}
-
 	public function test_every_ability_has_a_case() {
-		$registered = self::registered();
-		if ( self::nothing_to_test() ) {
-			fwrite( STDERR, "\nNo abilities to test: this plugin registers none" . ( self::is_unedited() ? '' : ' that start with ' . self::PREFIX ) . ".\n" );
-			$this->assertSame( array(), $registered );
-			return;
-		}
+		$registered = array_filter( array_keys( wp_get_abilities() ), fn( $name ) => ! str_starts_with( $name, 'core/' ) );
 		$this->assertEqualsCanonicalizing(
 			array_keys( self::cases() ),
-			$registered,
-			'cases() and the registered abilities differ. A new ability needs a case, and one that is gone breaks whoever called it. Registered: ' . ( implode( ', ', $registered ) ?: 'none' ) . '.'
+			array_values( array_filter( $registered, fn( $name ) => str_starts_with( $name, self::PREFIX ) ) ),
+			'cases() and the registered abilities differ. A new ability needs a case, and one that is gone breaks whoever called it. Registered, apart from core\'s: ' . ( implode( ', ', $registered ) ?: 'none' ) . '.'
 		);
 	}
 

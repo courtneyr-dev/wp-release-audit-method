@@ -255,8 +255,8 @@ jobs:
 
   # ───────────────────────────────────────────────────────────────────────────
   # Abilities: who can run each one, and does it answer the way it says it does?
-  # A plugin that registers none passes, and the log says so. One that registers some without
-  # testing them fails. The test is starter-tests/phpunit/test-abilities.php, filled in by you.
+  # A plugin with no abilities and no test for them passes, and the log says so. Anything else has
+  # to test at least one. The test is starter-tests/phpunit/test-abilities.php, filled in by you.
   # ───────────────────────────────────────────────────────────────────────────
   abilities:
     name: Abilities
@@ -285,12 +285,14 @@ jobs:
           tools: composer, wp-cli
           coverage: none
 
-      # Reads PHP the way PHP does, so a name in a comment or a string isn't a call. It doesn't see
-      # abilities that a package in a vendor folder registers for you. The test itself does.
+      # Reads PHP the way PHP does, so a name in a comment or a string isn't a call. It looks in vendor
+      # folders only if you have the test, so a package that registers abilities for you needs one.
       - name: Look for abilities
         id: look
         run: |
-          calls=$(find . -name '*.php' -not -path '*/vendor*/*' -not -path '*/node_modules/*' -not -path '*/tests/*' -not -path '*/test/*' -print0 | xargs -0 php -r '
+          set -o pipefail
+          calls_in() {
+            find . -name '*.php' "$@" -not -path '*/node_modules/*' -not -path '*/tests/*' -not -path '*/test/*' -print0 | xargs -0 php -r '
             foreach ( array_slice( $argv, 1 ) as $file ) {
               $before = 0;
               foreach ( token_get_all( file_get_contents( $file ) ) as $token ) {
@@ -303,49 +305,61 @@ jobs:
                 }
                 $before = $kind;
               }
-            }' --)
-          file=$(grep -rl --include='*.php' --exclude-dir=vendor --exclude-dir=node_modules 'function test_refuses_everyone_else_with_403' . | head -1 || true)
+            }' --
+          }
+          calls=$(calls_in -not -path '*/vendor*/*')
+          # grep exits 1 when it finds nothing. Anything higher means it couldn't look.
+          files=$(grep -rl --include='*.php' --exclude-dir=vendor --exclude-dir=node_modules 'function test_refuses_everyone_else_with_403' .) \
+            || [ $? = 1 ] || { echo "::error::Couldn't search this repository for the abilities test."; exit 1; }
+          file=${files%%$'\n'*}
           if [ -z "$file" ] && [ -z "$calls" ]; then
-            echo "::notice::No abilities to test: nothing here calls wp_register_ability()."
-          elif [ -z "$file" ]; then
+            echo "::notice::No abilities to test: nothing here calls wp_register_ability(), and there's no test for abilities."
+            exit 0
+          fi
+          if [ -z "$file" ]; then
             echo "$calls"
             echo "::error::These lines register abilities and nothing tests them. Copy test-abilities.php into your tests folder and fill it in: https://github.com/courtneyr-dev/wp-release-audit-method/tree/main/plugin-theme-authors/starter-tests"
             exit 1
-          else
-            class=$(grep -m1 -oE '^(final )?class +[A-Za-z0-9_]+' "$file" | sed 's/.* //')
-            echo "Testing abilities with $class in $file"
-            { echo "class=$class"; echo "calls=$(grep -c . <<< "$calls" || true)"; } >> "$GITHUB_OUTPUT"
           fi
+          [ -n "$calls" ] || calls=$(calls_in -path '*/vendor*/*')
+          if [ -z "$calls" ]; then
+            echo "::error::$file tests abilities, but nothing here calls wp_register_ability(). If your plugin has no abilities, delete that file."
+            exit 1
+          fi
+          class=$(grep -m1 -oiE '^[[:space:]]*((abstract|final|readonly)[[:space:]]+)*class[[:space:]]+[a-z0-9_]+' "$file" | sed 's/.*[[:space:]]//' || true)
+          if [ -z "$class" ]; then
+            echo "::error::Couldn't read the class name in $file, so its tests can't run. Put 'class' and the name at the start of a line."
+            exit 1
+          fi
+          echo "Testing abilities with $class in $file"
+          { echo "found=1"; echo "class=$class"; } >> "$GITHUB_OUTPUT"
 
       - name: Install Composer dependencies
-        if: steps.look.outputs.class
+        if: steps.look.outputs.found == '1'
         run: |
           [ ! -f composer.json ] || composer install --prefer-dist --no-progress --no-interaction
 
       - name: Install the WordPress test suite
-        if: steps.look.outputs.class
+        if: steps.look.outputs.found == '1'
         run: bash bin/install-wp-tests.sh wordpress_test root root 127.0.0.1:3306 latest
 
       - name: Test every ability
-        if: steps.look.outputs.class
+        if: steps.look.outputs.found == '1'
         env:
           CLASS: ${{ steps.look.outputs.class }}
-          CALLS: ${{ steps.look.outputs.calls }}
         run: |
           vendor/bin/phpunit --filter "$CLASS::" --log-junit "$RUNNER_TEMP/abilities.xml"
           # PHPUnit also exits 0 when it skips every test or finds none, so count the abilities it tested.
           count() { php -r '$x = simplexml_load_file( $argv[1] ); echo $x ? count( $x->xpath( $argv[2] ) ) : 0;' "$RUNNER_TEMP/abilities.xml" "$1"; }
           tested=$(count '//testcase[starts-with(@name, "test_refuses_everyone_else_with_403") and not(skipped)]')
-          if [ "$(count '//testcase')" = 0 ]; then
+          if [ "$tested" -gt 0 ]; then
+            echo "::notice::Abilities tested: $tested."
+          elif [ "$(count '//testcase')" = 0 ]; then
             echo "::error::PHPUnit didn't run $CLASS. Does your phpunit.xml include that file?"
             exit 1
-          elif [ "$tested" != 0 ]; then
-            echo "::notice::Abilities tested: $tested."
-          elif [ "$CALLS" != 0 ]; then
-            echo "::error::Your code calls wp_register_ability(), but $CLASS tested no ability. Check PREFIX and cases(), and that your test bootstrap loads the plugin."
-            exit 1
           else
-            echo "::notice::No abilities to test: $CLASS found none registered."
+            echo "::error::$CLASS ran and tested no ability. Check PREFIX and cases(), and that your test bootstrap loads the plugin."
+            exit 1
           fi
 
   # ───────────────────────────────────────────────────────────────────────────

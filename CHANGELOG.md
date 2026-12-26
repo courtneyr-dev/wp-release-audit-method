@@ -8,8 +8,8 @@ cadence rather than its own, so entries are grouped by what changed.
 ### Added: an abilities job in the compatibility starter (2026-12-26)
 
 `plugin-theme-authors/ci/wp-compat.yml` runs `test-abilities.php` on current WordPress. A plugin
-that registers abilities without testing them fails. One that registers none passes, and the run
-says so.
+that registers abilities without testing them fails. One with no abilities and no test for them
+passes, and the run says so.
 
 The test now asks an ability's permission check before it runs the ability. Until now it ran first,
 so an ability that let the wrong person in really did its work before the test reported it.
