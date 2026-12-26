@@ -9,7 +9,11 @@ cadence rather than its own, so entries are grouped by what changed.
 
 `scripts/vuln-baseline.py` lists the known vulnerabilities in a core version and a site's plugin
 versions, from the WPVulnerability API, so a finding made after an upgrade can be compared with
-what was already known before it. Ten offline controls run in `check-repo.py`.
+what was already known before it. Fourteen offline controls run in `check-repo.py`.
+
+Versions compare the way PHP's `version_compare()` does. The first merged copy joined the digits in
+each part, so `1.2.4-beta1` read as 1.2.41 and passed as newer than a fix in 1.2.4. Text from the
+API prints on one line with escape codes removed.
 
 The first draft failed in the worst direction. It padded `7.1` to `7.1.0`, and the API answers
 "no vulnerabilities" for any version it doesn't recognize, so 7.1 looked clean while 79 records

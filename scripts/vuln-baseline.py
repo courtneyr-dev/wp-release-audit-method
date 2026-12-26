@@ -33,6 +33,7 @@ import html
 import io
 import json
 import os
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -42,14 +43,25 @@ API = "https://www.wpvulnerability.net"
 UA = "wp-release-audit (read-only vulnerability baseline)"
 
 
+# PHP's version_compare() order. A number or the end of the version ranks as "release".
+RANK = {"dev": 1, "alpha": 2, "a": 2, "beta": 3, "b": 3, "rc": 4, "pl": 6, "p": 6}
+RELEASE = 5
+
+
 def key(v):
-    out = []
-    for p in v.strip().split("."):
-        num = "".join(c for c in p if c.isdigit())
-        out.append(int(num) if num else 0)
-    while len(out) < 4:
-        out.append(0)
-    return out
+    """Sort key matching PHP's version_compare(), except that 1.2 equals 1.2.0.
+
+    Joining the digits instead reads 1.2.4-beta1 as 1.2.41, newer than a fix in 1.2.4, and
+    calls a vulnerable beta clean. A word PHP doesn't know ranks lowest, as it does in PHP.
+    """
+    out = [(RELEASE, int(p)) if p.isdigit() else (RANK.get(p, 0), 0)
+           for p in re.findall(r"[0-9]+|[a-z]+", re.sub(r"^v(?=[0-9])", "", v.strip().lower()))]
+    return out + [(RELEASE, 0)] * (8 - len(out))
+
+
+def clean(text):
+    """API text and version headers are other people's. Keep them on one line, with no escapes."""
+    return "".join(c if c.isprintable() else " " for c in str(text))
 
 
 def fetch(kind, ident):
@@ -96,7 +108,7 @@ def in_range(version, op):
 def describe(vuln):
     """One line per vulnerability: its CVE IDs if any, else the first source's title."""
     srcs = vuln.get("source") or []
-    cves = sorted({s.get("id") for s in srcs if (s.get("id") or "").startswith("CVE-")})
+    cves = sorted({s.get("id") for s in srcs if re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,}", s.get("id") or "")})
     if cves:
         return ", ".join(cves)
     for s in srcs:
@@ -184,9 +196,9 @@ def run(argv):
         print(f"vuln-baseline: {e}", file=sys.stderr)
         return 1
     for what, ver, lab in hits:
-        print(f"   KNOWN    {what} {ver}: {lab}")
+        print(clean(f"   KNOWN    {what} {ver}: {lab}"))
     for slug in unknown:
-        print(f"   UNKNOWN  {slug}: no record for this name and version, so not known to be clean")
+        print(clean(f"   UNKNOWN  {slug}: no record for this name and version, so not known to be clean"))
     print(f"summary: {len(hits)} known vulnerabilities affect these versions, "
           f"{len(unknown)} unknown. Leads only: confirm each against its advisory.")
     return 4 if hits else 3 if unknown else 0
@@ -214,6 +226,11 @@ def control():
         ("release candidate", ["core", "7.3-RC1"], 3, "UNKNOWN"),
         ("plugin below the fix", ["plugins", "fixture-plugin:1.2.3"], 4, "fixed in 1.2.4"),
         ("plugin at the fixed version", ["plugins", "fixture-plugin:1.2.4"], 0, "0 unknown"),
+        ("beta of the fixed version", ["plugins", "fixture-plugin:1.2.4-beta1"], 4, "fixed in 1.2.4"),
+        ("patch after the fix", ["plugins", "fixture-plugin:1.2.4-p1"], 0, "0 unknown"),
+        ("two-digit part", ["plugins", "fixture-plugin:1.2.10"], 0, "0 unknown"),
+        ("escape codes in a title and version", ["plugins", "fixture-hostile:1.0\x1b[2J"], 4,
+         "KNOWN    fixture-hostile 1.0 [2J: Bad  [31m title   KNOWN    core 9.9: fake"),
         ("plugin with a blank version", ["plugins", "fixture-plugin:"], 3, "UNKNOWN"),
         ("plugin not in the database", ["plugins", "fixture-absent:1.0"], 3, "UNKNOWN"),
     )
