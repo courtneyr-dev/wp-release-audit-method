@@ -33,5 +33,5 @@ jobs:
       from: ${{ inputs.from || '' }}
       # EDIT: the folder name WordPress.org installs it under.
       slug: your-plugin
-      # EDIT, or delete this line if you have no bin/install-wp-tests.sh.
+      # EDIT, or delete this line if you have no PHPUnit tests that load WordPress.
       phpunit-command: vendor/bin/phpunit
