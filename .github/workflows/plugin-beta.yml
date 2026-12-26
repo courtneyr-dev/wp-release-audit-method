@@ -98,9 +98,24 @@ jobs:
         if: steps.target.outputs.to != ''
         with:
           php-version: ${{ inputs.php }}
-          tools: composer:v2, wp-cli
+          tools: composer:v2
           extensions: mysqli
           coverage: none
+        env:
+          # Without this, setup-php logs what it couldn't install and carries on.
+          fail-fast: 'true'
+
+      # setup-php tries this download once. When it fails, no plugin gets tested.
+      - name: Install WP-CLI
+        if: steps.target.outputs.to != ''
+        env:
+          WP_CLI_PHAR: https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+        run: |
+          if ! curl -sSfL --retry 5 --retry-all-errors --max-time 60 -o "$RUNNER_TEMP/wp-cli.phar" "$WP_CLI_PHAR" || ! php "$RUNNER_TEMP/wp-cli.phar" --version; then
+            echo "::error::Could not install WP-CLI after 6 tries, so nothing was tested. This says nothing about the plugin. Run the check again."
+            exit 1
+          fi
+          sudo install -m 755 "$RUNNER_TEMP/wp-cli.phar" /usr/local/bin/wp
 
       - name: Compare the two builds with this code
         if: steps.target.outputs.to != ''
