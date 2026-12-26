@@ -1,0 +1,16 @@
+{
+  "title": "⚡ IMPROVE: Say tested up to WordPress {version}",
+  "repos": [
+    { "repo": "courtneyr-dev/accessible-video-block" },
+    { "repo": "courtneyr-dev/article-changelog-block", "also": ["AGENTS.md"] },
+    { "repo": "courtneyr-dev/courtneyr-child" },
+    { "repo": "courtneyr-dev/link-extension-for-xfn", "also": ["docs/README-NOTES.md", "docs/SVN-DEPLOYMENT-GUIDE.md", "docs/USER-GUIDE.md", "docs/src/content/docs/installation.md"] },
+    { "repo": "courtneyr-dev/margin-sidenotes", "also": ["AGENTS.md", "docs/src/content/docs/installation.md"] },
+    { "repo": "courtneyr-dev/outpost", "also": ["CLAUDE.md", "README.md", "docs/INTEGRATION-TESTING.md"] },
+    { "repo": "courtneyr-dev/post-colophon-block", "also": ["AGENTS.md"] },
+    { "repo": "courtneyr-dev/post-formats-for-block-themes" },
+    { "repo": "courtneyr-dev/post-kinds-for-indieweb" },
+    { "repo": "courtneyr-dev/rss-chat-routing" },
+    { "repo": "courtneyr-dev/social-webmention-importer" }
+  ]
+}

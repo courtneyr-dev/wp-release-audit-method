@@ -5,6 +5,13 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: "Tested up to" pull requests from beta results (2026-12-26)
+
+`scripts/bump-tested-up-to.py` takes a WordPress release, reads the issue the beta check keeps in
+each repository listed in `scripts/bump-tested-up-to.json`, and prepares the change where the result
+is a pass. It refuses on a failure, a missing result, another release, or a later run that failed
+without updating the issue. It opens nothing without `--open`.
+
 ### Added: a starter test for the Abilities API (2026-12-25)
 
 `plugin-theme-authors/starter-tests/phpunit/test-abilities.php` runs every ability a plugin
