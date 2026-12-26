@@ -245,5 +245,5 @@ jobs:
           # Issue bodies stop at 65,536 characters. The whole report is attached to the run.
           head -c 60000 out/report.md > issue.md
           # Only an issue this workflow opened. Anyone can open one with the same title.
-          n="$(gh issue list --state all --author 'app/github-actions' --limit 200 --json number,title | jq -r --arg t "$title" '[.[] | select(.title == $t) | .number][0] // empty')"
+          n="$(gh issue list --state all --author 'github-actions[bot]' --limit 200 --json number,title | jq -r --arg t "$title" '[.[] | select(.title == $t) | .number][0] // empty')"
           if [ -n "$n" ]; then gh issue edit "$n" --body-file issue.md; else gh issue create --title "$title" --body-file issue.md; fi
