@@ -5,6 +5,12 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: a before-and-after list of what a site stores (2026-12-26)
+
+`scripts/state-snapshot.sh` lists a site's options, cron events, rewrite rules, tables,
+capabilities, meta keys, taxonomies and post types. With `--since` it compares that list with an
+earlier one, which shows what a plugin left after you uninstalled it.
+
 ### Added: a starter test for the Abilities API (2026-12-25)
 
 `plugin-theme-authors/starter-tests/phpunit/test-abilities.php` runs every ability a plugin

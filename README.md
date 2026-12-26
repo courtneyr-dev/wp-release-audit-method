@@ -484,6 +484,7 @@ bash scripts/crud-suite.sh ~/wp-test http://localhost:8888
 | `tested-up-to.sh` | Each plugin's "Tested up to" against the current release, looked up live every run. Defaults to the toolkit; pipe `wp plugin list --field=name` in for a whole site. **No site needed** | 5 sec |
 | `release-focus.sh` | **For plugin/theme authors** — compares current stable with the newest Beta or RC and lists every changed function, hook, block, REST route and package your code uses, with the lines that use it and whether a test mentions it. **No site needed** | 10 sec |
 | `plugin-beta-site.sh` | **For plugin/theme authors** — upgrades a site running your plugin to the Beta and reports only what got worse: screens, console errors, notices, and blocks saved before the upgrade | 1 min |
+| `state-snapshot.sh` | What a plugin or an upgrade left behind: options, cron events, rewrite rules, tables, capabilities, meta keys, taxonomies and post types, compared with a snapshot from before | 5 sec |
 | `lib-fast.sh` | Not a test — makes long suites ~12× faster | — |
 | `wp-surface-inventory.sh` | **For plugin/theme authors** — derives which core surfaces your code touches | 10 sec |
 
