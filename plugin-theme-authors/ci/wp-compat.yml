@@ -120,12 +120,13 @@ jobs:
         # EDIT: your actual test command.
         run: composer run test || vendor/bin/phpunit
 
-      # Without this, a cache that never started would look like a pass.
-      - name: Check that the tests used the object cache
+      # Without this, a cache that never started would look like a pass. It proves that the cache
+      # started, not that your tests used it.
+      - name: Check that the object cache started
         if: matrix.object_cache
         run: |
           ls "${WP_CORE_DIR:-/tmp/wordpress}"/wp-content/.ht.object-cache*.sqlite \
-            || { echo "::error::The tests ran without the object cache."; exit 1; }
+            || { echo "::error::The object cache never started, so the tests ran without it."; exit 1; }
 
       # A PHP parse error is a white screen, not a graceful failure. This catches
       # syntax that is valid on your dev PHP but invalid on your declared floor.
@@ -156,33 +157,87 @@ jobs:
           [ ! -f composer.json ] || composer install --prefer-dist --no-progress --no-interaction
 
       - name: Install PHPStan outside the repository
-        run: composer require --quiet --no-interaction --working-dir="$RUNNER_TEMP" "phpstan/phpstan:^2.0" "szepeviktor/phpstan-wordpress:^2.0"
+        run: composer require --quiet --no-interaction --working-dir="$RUNNER_TEMP" "phpstan/phpstan:2.4.1" "szepeviktor/phpstan-wordpress:2.0.5" "php-stubs/wordpress-stubs:7.2.0"
 
-      # Level 0 also reports classes it can't find. EDIT: if yours come from another plugin, put a
-      # copy of that plugin in $RUNNER_TEMP and list its folder under scanDirectories.
+      # Runs PHPStan at your oldest PHP and at the newest, and reports what only the oldest gets wrong.
+      # Errors about another plugin's classes appear in both, so they drop out.
+      #
+      # It doesn't understand PHP_VERSION_ID, version_compare() or is_callable(). Ask function_exists()
+      # or class_exists() instead, or end the line with: // @phpstan-ignore function.notFound
+      #
+      # It doesn't see new methods on an object, new arguments, new constants outside a class, or
+      # anything in a vendor folder. It trusts WordPress to supply str_contains() and the rest of the list below, even if your
+      # "Requires at least" is older than the WordPress version that added them.
       - name: Check the code against the Requires PHP header
         # EDIT if your plugin lives in a subdirectory.
         working-directory: ./
         run: |
-          floor=$(grep -hoiE '^(<\?php)?(\s|[/*#@])*Requires PHP:\s*[0-9]+(\.[0-9]+)*' ./*.php style.css 2>/dev/null | head -1 | grep -oE '[0-9.]+$' || true)
-          [ -n "$floor" ] || { echo "::error::No 'Requires PHP' header in a .php file here or in style.css."; exit 1; }
+          header='^(<\?php)?(\s|[/*#@])*Requires PHP:\s*[0-9]+(\.[0-9]+)*'
+          floor=$( { grep -hoiE "$header" ./*.php style.css || grep -hoiE "$header" readme.txt README.txt; } 2>/dev/null | head -1 | grep -oE '[0-9.]+$' || true)
+          [ -n "$floor" ] || { echo "::error::No 'Requires PHP' in a .php file here, in style.css or in readme.txt."; exit 1; }
           IFS=. read -r major minor patch <<< "$floor"
-          cat > "$RUNNER_TEMP/php-floor.neon" <<NEON
+          oldest=$((major * 10000 + ${minor:-0} * 100 + ${patch:-0}))
+          [ "$oldest" -ge 70100 ] || oldest=70100   # the oldest PHP that PHPStan knows
+          newest=80699                              # the newest that PHPStan 2.4.1 knows
+          here=$(pwd -P)
+          # WordPress defines these when PHP doesn't: wp-includes/compat.php, in 6.5 to 7.2.
+          from_wordpress='str_contains|str_starts_with|str_ends_with|array_(is_list|find|find_key|any|all|first|last|key_first|key_last)|is_countable|is_iterable|clamp|mb_(chr|ord|substr|strlen)|utf8_(en|de)code|sodium_\w+'
+          skipped=''
+
+          errors_on() {
+            cat > "$RUNNER_TEMP/php-$1.neon" <<NEON
           includes:
             - vendor/szepeviktor/phpstan-wordpress/extension.neon
           parameters:
             level: 0
-            phpVersion: $((major * 10000 + ${minor:-0} * 100 + ${patch:-0}))
+            phpVersion: $1
+            reportUnmatchedIgnoredErrors: false
+            ignoreErrors:
+              - '#unction \\\\?($from_wordpress) not found#'
+              # Naming a missing class after instanceof or catch, or a missing function after use, is harmless.
+              - '#^(Used function|Class|Caught class) \S+ not found#'
             paths:
-              - "$PWD"
+              - "$here"
             excludePaths:
               analyse:
-                - "*/vendor/*"
+                - "$here/vendor*/*"
+                - "$here/*/vendor*/*"
                 - "*/node_modules/*"
                 - "*/tests/*"
+                - "*/test/*"$skipped
           NEON
-          echo "Checking against PHP $floor"
-          "$RUNNER_TEMP/vendor/bin/phpstan" analyse --no-progress --memory-limit=1G --configuration="$RUNNER_TEMP/php-floor.neon"
+            # PHPStan exits 1 when it finds errors and when it can't run, so its report decides.
+            "$RUNNER_TEMP/vendor/bin/phpstan" analyse --no-progress --memory-limit=2G --error-format=json \
+              --configuration="$RUNNER_TEMP/php-$1.neon" > "$RUNNER_TEMP/php-$1.json" || true
+            if jq -e '.errors == []' "$RUNNER_TEMP/php-$1.json" > /dev/null; then return; fi
+            # One file that crashes PHPStan would hide the rest. Say which, leave it out and try again.
+            crashed=$(jq -r '.errors[] | capture("while analysing file (?<file>[^\n]+)").file' "$RUNNER_TEMP/php-$1.json" | sort -u | head -1 || true)
+            if [ -z "$crashed" ] || grep -qF "\"$crashed\"" <<< "$skipped"; then
+              cat "$RUNNER_TEMP/php-$1.json"
+              echo "::error::PHPStan didn't finish, so nothing was checked."
+              exit 1
+            fi
+            echo "::warning::PHPStan crashes on ${crashed#"$here/"}, so this job didn't check that file."
+            skipped="$skipped"$'\n'"      - \"$crashed\""
+            errors_on "$1"
+          }
+
+          echo "Checking against PHP $floor (PHPStan's $oldest)"
+          errors_on "$newest"   # first, so that a file it crashes on is left out of both
+          errors_on "$oldest"
+          # Only what the newest PHP fixes is about the PHP version. PHPStan words some errors differently on
+          # each version, so errors compare by kind, except that a missing name compares by its text.
+          jq -r --arg here "$here/" --slurpfile newest "$RUNNER_TEMP/php-$newest.json" '
+            def errors: .files | to_entries[] | (.key | ltrimstr($here)) as $file | .value.messages[]
+              | {at: "\($file):\(.line)", message, same: (if .identifier // "" | test("notFound$") then .message else .identifier // .message end)};
+            [$newest[0] | errors | [.at, .same]] as $still_there
+            | errors | select([ [.at, .same] ] - $still_there != []) | "\(.at): \(.message)"' "$RUNNER_TEMP/php-$oldest.json" > "$RUNNER_TEMP/too-new.txt"
+          if [ -s "$RUNNER_TEMP/too-new.txt" ]; then
+            cat "$RUNNER_TEMP/too-new.txt"
+            echo "::error::PHP $floor doesn't have these. If a version check already protects a line, see the comment above this step."
+            exit 1
+          fi
+          echo "Nothing newer than PHP $floor."
 
   # ───────────────────────────────────────────────────────────────────────────
   # The canary: does it still work on WordPress trunk?

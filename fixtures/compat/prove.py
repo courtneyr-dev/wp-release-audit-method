@@ -7,19 +7,30 @@ Run it through the script that sets up the WordPress test library. It needs the 
   WP_TESTS_PHPUNIT_POLYFILLS_PATH=/path/to/vendor/yoast/phpunit-polyfills PHPUNIT=/path/to/vendor/bin/phpunit \\
     bash scripts/plugin-beta-tests.sh 7.2 fixtures/compat python3 prove.py
 """
+import hashlib
+import io
 import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import urllib.request
+import zipfile
 
 import yaml
 
 HERE = pathlib.Path(__file__).resolve().parent
 JOBS = yaml.safe_load((HERE / "../../plugin-theme-authors/ci/wp-compat.yml").read_text())["jobs"]
 CONTENT = pathlib.Path(os.environ["WP_CORE_DIR"]) / "wp-content"
-TEMP = tempfile.mkdtemp()
+CLEARED_ON_EXIT = tempfile.TemporaryDirectory()
+TEMP = CLEARED_ON_EXIT.name
 PHPUNIT = '"$PHPUNIT" --no-configuration --do-not-cache-result --bootstrap bootstrap.php --test-suffix test-clear.php .'
+# Published plugins, by version and by the sha256 of the zip on WordPress.org.
+PUBLISHED = {
+    "akismet": ("5.7.2", "a098f4edb7fd303f45fd52a4e21c3065eb2ceba76c75481fa6396b89be48b613"),
+    "classic-editor": ("1.7.0", "7cc7799b0b7d820fbb7528dbff8027c736e52513992416cb37279f44d3d9dd77"),
+    "bbpress": ("2.6.25", "4c4b2f453c726f0a2f54eb02ae6c8a2738c59d6b55e186fcac4813b945739ac8"),
+}
 bad = 0
 
 
@@ -31,10 +42,19 @@ def check(what, script, where, code, text, **env):
     """One line per case: did the script exit with this code and say this?"""
     global bad
     done = subprocess.run(["bash", "-e", "-c", script], cwd=HERE / where, text=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, env={**os.environ, "RUNNER_TEMP": TEMP, **env})
+                          stderr=subprocess.STDOUT, env={**os.environ, "RUNNER_TEMP": TEMP, "TMPDIR": TEMP, **env})
     ok = done.returncode == code and all(t in done.stdout for t in text)
     bad += not ok
     print(f"{'ok  ' if ok else 'BAD '} {what}: exit {done.returncode}" + ("" if ok else f", wanted {code} and {text}\n{done.stdout[-3000:]}"))
+
+
+def published(slug):
+    version, wanted = PUBLISHED[slug]
+    body = urllib.request.urlopen(f"https://downloads.wordpress.org/plugin/{slug}.{version}.zip", timeout=60).read()
+    if hashlib.sha256(body).hexdigest() != wanted:
+        sys.exit(f"BAD  {slug} {version} isn't the zip this was written with")
+    zipfile.ZipFile(io.BytesIO(body)).extractall(pathlib.Path(TEMP) / "published")
+    return pathlib.Path(TEMP) / "published" / slug
 
 
 def forget():
@@ -42,11 +62,11 @@ def forget():
         f.unlink()
 
 
-used = step("matrix", "Check that the tests used the object cache")
+used = step("matrix", "Check that the object cache started")
 floor = step("php-floor", "Check the code against the Requires PHP header")
 
 check("no object cache, planted plugin passes, which is why the leg exists", PHPUNIT, "cache", 0, ["OK (1 test"], FAULT="rows")
-check("no object cache, the check notices", used, "cache", 1, ["The tests ran without the object cache"])
+check("no object cache, the check notices", used, "cache", 1, ["The object cache never started"])
 turn_on = step("matrix", "Turn on the object cache")
 check("another version of the object cache is refused", turn_on.replace("1.7.0.zip", "1.6.6.zip"), "cache", 1, ["FAILED"])
 check("the object cache is copied in", turn_on, "cache", 0, ["OK"])
@@ -57,7 +77,16 @@ check("object cache, clean plugin", PHPUNIT, "cache", 0, ["OK (1 test"], FAULT="
 check("object cache, the check finds its file again", used, "cache", 0, [".ht.object-cache"])
 
 check("PHPStan installs outside the plugin", step("php-floor", "Install PHPStan outside the repository"), "floor-sound", 0, [])
-check("PHP floor, planted plugin", floor, "floor-planted", 1, ["Checking against PHP 8.2", "mb_trim", "json_validate", "Class constants with native types"])
-check("PHP floor, clean plugin", floor, "floor-sound", 0, ["Checking against PHP 8.2", "No errors"])
-check("PHP floor, no header", floor, "cache", 1, ["No 'Requires PHP' header"])
+check("PHP floor, planted plugin", floor, "floor-planted", 1, [
+    "Checking against PHP 7.4", "\nplugin.php:12: ", "\nplugin.php:15: Function mb_trim", "\nplugin.php:16: Function json_validate",
+    "\nplugin.php:17: Instantiated class WeakMap", "\nplugin.php:19: Function mb_trim",
+    "\nplugin.php:21: Access to undefined constant ReflectionClassConstant::IS_FINAL"])
+check("PHP floor, clean plugin with its floor in readme.txt", floor, "floor-sound", 0, ["Checking against PHP 5.6 (PHPStan's 70100)", "Nothing newer"])
+check("PHP floor, no floor declared", floor, "cache", 1, ["No 'Requires PHP'"])
+for slug, says in {"akismet": "PHP 7.2", "classic-editor": "PHP 5.2.4 (PHPStan's 70100)", "bbpress": "crashes on includes/common/attachments.php"}.items():
+    where = published(slug)
+    check(f"PHP floor, {slug} as published", floor, where, 0, [says, "Nothing newer"])
+    (where / "planted.php").write_text("<?php\necho mb_trim( ' a ' );\n")
+    check(f"PHP floor, {slug} with a planted call", floor, where, 1, [says, "\nplanted.php:2: Function mb_trim not found"])
+check("PHP floor, PHPStan can't start", floor.replace("newest=80699", "newest=99999"), "floor-sound", 1, ["PHPStan didn't finish"])
 sys.exit(bool(bad))
