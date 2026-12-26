@@ -7,7 +7,8 @@
  * doesn't say it's a read makes a client ask for permission first.
  *
  * EDIT: PREFIX and cases(). If an ability calls another site, answer for it in set_up() with the
- * pre_http_request filter.
+ * pre_http_request filter. If your plugin registers no abilities, leave this file as it is: it says so
+ * and passes. The day you register one, it fails until you fill it in.
  */
 
 class Test_Abilities extends WP_UnitTestCase {
@@ -60,19 +61,46 @@ class Test_Abilities extends WP_UnitTestCase {
 		if ( ! function_exists( 'wp_get_abilities' ) ) {
 			$this->markTestSkipped( 'The Abilities API arrived in WordPress 6.9.' );
 		}
+		if ( '' !== (string) $this->dataName() && self::nothing_to_test() ) {
+			$this->markTestSkipped( 'This plugin registers no abilities.' );
+		}
 	}
 
 	public static function names() {
-		$names = array_keys( self::cases() );
+		$names = array_keys( self::cases() ) ?: array( 'no abilities' );
 		return array_combine( $names, array_map( fn( $name ) => array( $name ), $names ) );
 	}
 
+	/** Two pieces, so that replacing the example's name everywhere in this file doesn't change it here. */
+	private static function is_unedited() {
+		return 'my' . 'plugin/' === self::PREFIX;
+	}
+
+	/** This plugin's abilities. Before PREFIX is edited, that's every ability that isn't core's. */
+	private static function registered() {
+		return array_values(
+			array_filter(
+				array_keys( wp_get_abilities() ),
+				fn( $name ) => self::is_unedited() ? ! str_starts_with( $name, 'core/' ) : str_starts_with( $name, self::PREFIX )
+			)
+		);
+	}
+
+	private static function nothing_to_test() {
+		return ! self::registered() && ( self::is_unedited() || ! self::cases() );
+	}
+
 	public function test_every_ability_has_a_case() {
-		$registered = array_filter( array_keys( wp_get_abilities() ), fn( $name ) => str_starts_with( $name, self::PREFIX ) );
+		$registered = self::registered();
+		if ( self::nothing_to_test() ) {
+			fwrite( STDERR, "\nNo abilities to test: this plugin registers none" . ( self::is_unedited() ? '' : ' that start with ' . self::PREFIX ) . ".\n" );
+			$this->assertSame( array(), $registered );
+			return;
+		}
 		$this->assertEqualsCanonicalizing(
 			array_keys( self::cases() ),
-			array_values( $registered ),
-			'cases() and the registered abilities differ. A new ability needs a case, and one that is gone breaks whoever called it.'
+			$registered,
+			'cases() and the registered abilities differ. A new ability needs a case, and one that is gone breaks whoever called it. Registered: ' . ( implode( ', ', $registered ) ?: 'none' ) . '.'
 		);
 	}
 
@@ -134,18 +162,26 @@ class Test_Abilities extends WP_UnitTestCase {
 			return;
 		}
 		$input = $this->input( $case, $this->user( $case['allowed'] ) );
+		$role  = '';
+		// Core fires this after its own permission check and just before the ability runs.
+		add_action(
+			'wp_before_execute_ability',
+			function ( $running ) use ( $name, &$role ) {
+				$this->assertNotSame( $name, $running, "$name told this $role no, then let them in. Stopped before it ran. Does permission_callback remember an earlier answer, or read its input differently over REST?" );
+			}
+		);
 		foreach ( $case['refused'] as $role ) {
 			wp_set_current_user( $this->user( $role ) );
+			// Ask first. After a yes, running it would really do what this person may not do.
+			$this->assertFalse(
+				$this->may_run( $name, $input ),
+				"$name told this $role yes, so the test didn't run it. Check the capability for the item itself in permission_callback. A check in execute_callback comes too late: clients ask first."
+			);
 			$answer = $this->run_ability( $name, $input );
 			$this->assertSame(
 				403,
 				$answer['status'],
-				"$name should refuse this $role. A 200 means permission_callback let them in: check the capability for the item itself there, not in execute_callback. It answered: " . wp_json_encode( $answer['data'] )
-			);
-			// A client can ask before it runs anything, so a 403 from execute_callback comes too late.
-			$this->assertFalse(
-				$this->may_run( $name, $input ),
-				"$name told this $role yes and then refused. Check the capability for the item itself in permission_callback."
+				"$name told this $role no, but answered {$answer['status']} when run. Clients go by the status, so a refusal has to be a 403. It answered: " . wp_json_encode( $answer['data'] )
 			);
 		}
 	}

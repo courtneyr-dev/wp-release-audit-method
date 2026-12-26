@@ -11,6 +11,7 @@ minutes.
 | [`wp-compat.yml`](wp-compat.yml) | Test matrix across the WordPress and PHP versions you claim to support, **plus a nightly canary against trunk that opens an issue when core breaks you** |
 | **object cache leg** (in `wp-compat.yml`) | Runs your tests once more with a persistent object cache, where transients aren't rows in the options table |
 | **PHP floor job** (in `wp-compat.yml`) | Finds PHP functions and classes newer than your `Requires PHP` header, and some newer syntax |
+| **abilities job** (in `wp-compat.yml`) | Runs every ability you register as someone allowed and as someone who isn't. Passes, and says so, when you register none |
 | **accessibility job** (in `wp-compat.yml`) | axe **and** pa11y against your screens on every push — two engines, different rule sets |
 | [`wp-beta.yml`](wp-beta.yml) | From Beta 1: compares the new build with your code, upgrades a site running it, and keeps one issue per release with what to check |
 | [`plugin-check.yml`](plugin-check.yml) | Plugin Check on every push, an audit of translated strings in PHP and JavaScript, readme.txt header validation, a "Tested up to is drifting" warning, and a check that your repo and wordpress.org agree on the field |
@@ -31,6 +32,13 @@ Then edit the four things marked `EDIT:` in `wp-compat.yml`:
 2. **`php:` matrix** — your `Requires PHP` floor and the newest version you support
 3. **The test command** — currently `composer run test || vendor/bin/phpunit`
 4. **The multisite cell** — delete it if you don't claim multisite support
+
+If your plugin registers abilities, copy their test too, and fill in `PREFIX` and `cases()`:
+
+```bash
+curl -sSL -o tests/test-abilities.php \
+  https://raw.githubusercontent.com/courtneyr-dev/wp-release-audit-method/main/plugin-theme-authors/starter-tests/phpunit/test-abilities.php
+```
 
 No test suite yet? Use [`../starter-tests/`](../starter-tests/) — five tests that cover the things
 that actually break, or scaffold the harness with `wp scaffold plugin-tests <your-slug>`.
@@ -96,6 +104,16 @@ your exact floor is in the matrix. The job doesn't understand `PHP_VERSION_ID` o
 `version_compare()`, so guard with `function_exists()` or add the ignore line shown in the file. It
 doesn't see new methods on an object, new arguments, new constants outside a class, or anything in a
 vendor folder.
+
+**The abilities job** runs [`test-abilities.php`](../starter-tests/phpunit/test-abilities.php) on
+current WordPress. It fails when your code calls `wp_register_ability()` and nothing tests it, or
+when the test runs but covers no ability. With no abilities it passes, and the run's notice says there
+were none to test. It looks for the call in your own PHP, not in a vendor folder, so if a package
+registers abilities for you, copy the test yourself. It only knows the abilities whose names start
+with your `PREFIX`.
+
+The test asks each ability's permission check before it runs anything. If the answer is yes for
+someone you said to refuse, it reports that and never runs the ability as them.
 
 **The object cache leg** proves that the cache started, not that your tests used it. It runs PHPUnit in one process, so it finds code that looks for transients in
 the options table. It doesn't find every stale value that one request leaves for the next.

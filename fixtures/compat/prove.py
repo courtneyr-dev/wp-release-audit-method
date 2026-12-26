@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run wp-compat.yml's object cache and PHP floor steps, as written, on planted and clean plugins.
+"""Run wp-compat.yml's object cache, PHP floor and abilities steps, as written, on planted and clean plugins.
 
 Run it through the script that sets up the WordPress test library. It needs the sqlite3 extension:
 
@@ -65,6 +65,25 @@ def written(**files):
     return where
 
 
+def abilities(what, plugin, code, text, test=None, named="test-abilities.php", **env):
+    """The abilities job's own two steps, on a plugin laid out the way `wp scaffold plugin-tests` does it."""
+    where = pathlib.Path(tempfile.mkdtemp(dir=TEMP))
+    files = {"plugin.php": plugin, "vendor/bin/phpunit": '#!/bin/sh\nexec "$PHPUNIT" --do-not-cache-result "$@"\n',
+             "phpunit.xml.dist": '<phpunit bootstrap="tests/bootstrap.php"><testsuites><testsuite name="t"><directory prefix="test-" suffix=".php">./tests/</directory></testsuite></testsuites></phpunit>',
+             "tests/bootstrap.php": (HERE / "../abilities/bootstrap.php").read_text().replace("/abilities.php", "/../plugin.php")}
+    if test:
+        files[f"tests/{named}"] = test
+    for name, content in files.items():
+        (where / name).parent.mkdir(parents=True, exist_ok=True)
+        (where / name).write_text(content)
+    (where / "vendor/bin/phpunit").chmod(0o755)
+    # Each step in its own shell, with only the outputs the workflow hands over.
+    look, run = step("abilities", "Look for abilities"), step("abilities", "Test every ability")
+    script = f'( {look}\n)\n. "$GITHUB_OUTPUT"\n[ -z "$class" ] || (\nexport CLASS="$class" CALLS="$calls"\nunset class calls file\n{run}\n)'
+    (where / "output").write_text("")
+    check(f"abilities, {what}", script, where, code, text, GITHUB_OUTPUT=str(where / "output"), **env)
+
+
 def forget():
     for f in CONTENT.glob(".ht.object-cache*"):
         f.unlink()
@@ -104,4 +123,23 @@ for slug, says in {"akismet": "PHP 7.2", "classic-editor": "PHP 5.2.4 (PHPStan's
     (where / "planted.php").write_text("<?php\necho mb_trim( ' a ' );\n")
     check(f"PHP floor, {slug} with a planted call", floor, where, 1, [says, "\nplanted.php:2: Function mb_trim not found"])
 check("PHP floor, PHPStan can't start", floor.replace("newest=80699", "newest=99999"), "floor-sound", 1, ["PHPStan didn't finish"])
+
+SOUND = (HERE / "../abilities/abilities.php").read_text()
+STARTER = (HERE / "../../plugin-theme-authors/starter-tests/phpunit/test-abilities.php").read_text()
+MINE = STARTER.replace("PREFIX = 'myplugin/'", "PREFIX = 'acme/'")
+NO_CASES = MINE.replace("return array(\n\t\t\t'myplugin/list-items'", "return array();\n\t\treturn array(\n\t\t\t'myplugin/list-items'")
+NONE = "<?php\n/* Plugin Name: None. It doesn't call wp_register_ability( 'acme/none' ). */\nfunction_exists( 'wp_register_ability' );\n"
+CALL = "add_action( 'wp_abilities_api_init', fn() => \\wp_register_ability( 'acme/list', array() ) );\n"
+assert NO_CASES != MINE != STARTER
+abilities("clean plugin", SOUND, 0, ["OK (16 tests", "::notice::Abilities tested: 3."], STARTER, FAULT="")
+abilities("too open", SOUND, 1, ["told this subscriber yes, so the test didn't run it"], STARTER, FAULT="open")
+abilities("a refused write that answers 200", SOUND, 1, ["told this subscriber no, but answered 200"], STARTER, FAULT="refused-as-200")
+abilities("plugin with none and no test", NONE, 0, ["::notice::No abilities to test: nothing here calls"])
+abilities("plugin with none and the starter test untouched", NONE, 0, ["this plugin registers none.", "::notice::No abilities to test: Test_Abilities found none"], STARTER)
+abilities("plugin with none and no cases", NONE, 0, ["registers none that start with acme/", "::notice::No abilities to test"], NO_CASES)
+abilities("plugin with some and no test", NONE + CALL, 1, ["./plugin.php:4\n", "nothing tests them"])
+abilities("plugin with some and the starter test untouched", SOUND.replace("myplugin/", "acme/"), 1, ["Registered: acme/list-items, acme/read-log, acme/rename-item."], STARTER, FAULT="")
+abilities("plugin with some, and the wrong PREFIX", SOUND, 1, ["tested no ability"], NO_CASES, FAULT="")
+abilities("plugin that lost its abilities", NONE, 1, ["Registered: none."], MINE)
+abilities("test in a file that phpunit.xml leaves out", SOUND, 1, ["PHPUnit didn't run Test_Abilities"], STARTER, "AbilitiesTest.php", FAULT="")
 sys.exit(bool(bad))

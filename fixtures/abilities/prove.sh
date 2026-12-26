@@ -12,8 +12,12 @@ bad=0
 try() { # fault, the test that has to fail (empty: none may), text its message has to hold
 	local out rc=0 failed
 	out="$(FAULT="$1" "${PHPUNIT:-phpunit}" --no-configuration --do-not-cache-result --bootstrap bootstrap.php --test-suffix test-abilities.php "$tests" 2>&1)" || rc=$?
+	# No fault may let the write run for someone it should refuse, not even the ones the test catches.
+	if grep -qF 'RAN rename-item for someone else' <<<"$out"; then
+		echo "BAD  ${1:-corrected plugin}: the write ran for someone it should refuse"; bad=1
+	fi
 	failed="$(grep -oE '^[0-9]+\) Test_Abilities::[a-z_0-9]+' <<<"$out" | sed 's/.*:://' | sort -u | paste -sd' ' -)"
-	if [ -z "$2" ] && [ "$rc" = 0 ] && grep -q '^OK (' <<<"$out"; then
+	if [ -z "$2" ] && [ "$rc" = 0 ] && grep -q '^OK (' <<<"$out" && grep -qF 'RAN rename-item for its author' <<<"$out"; then
 		echo "ok   corrected plugin: $(grep '^OK (' <<<"$out")"
 	elif [ -n "$2" ] && [ "$rc" != 0 ] && [[ " $failed " == *" $2 "* ]] && grep -qF -- "$3" <<<"$out"; then
 		echo "ok   $1: failed $failed"
@@ -34,7 +38,9 @@ try leaked test_is_in_rest_only_if_it_should_be 'myplugin/read-log should not be
 try denied test_runs_for_someone_allowed_and_matches_its_output_schema 'should run for editor'
 try output test_runs_for_someone_allowed_and_matches_its_output_schema 'has invalid output'
 try output-hidden test_runs_for_someone_allowed_and_matches_its_output_schema 'output[0] is not of type string'
-try open test_refuses_everyone_else_with_403 'should refuse this subscriber'
-try in-callback test_refuses_everyone_else_with_403 'should refuse this author'
+try open test_refuses_everyone_else_with_403 'told this subscriber yes'
+try in-callback test_refuses_everyone_else_with_403 'told this author yes'
 try late-403 test_refuses_everyone_else_with_403 'told this author yes'
+try changes-its-mind test_refuses_everyone_else_with_403 'told this subscriber no, then let them in'
+try refused-as-200 test_refuses_everyone_else_with_403 'told this subscriber no, but answered 200'
 exit "$bad"

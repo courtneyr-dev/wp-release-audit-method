@@ -254,6 +254,101 @@ jobs:
           echo "Nothing newer than PHP $floor."
 
   # ───────────────────────────────────────────────────────────────────────────
+  # Abilities: who can run each one, and does it answer the way it says it does?
+  # A plugin that registers none passes, and the log says so. One that registers some without
+  # testing them fails. The test is starter-tests/phpunit/test-abilities.php, filled in by you.
+  # ───────────────────────────────────────────────────────────────────────────
+  abilities:
+    name: Abilities
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress_test
+        ports: [ '3306:3306' ]
+        options: >-
+          --health-cmd="mysqladmin ping" --health-interval=10s
+          --health-timeout=5s --health-retries=5
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
+        with:
+          php-version: '8.3'
+          extensions: mysqli, gd, zip
+          tools: composer, wp-cli
+          coverage: none
+
+      # Reads PHP the way PHP does, so a name in a comment or a string isn't a call. It doesn't see
+      # abilities that a package in a vendor folder registers for you. The test itself does.
+      - name: Look for abilities
+        id: look
+        run: |
+          calls=$(find . -name '*.php' -not -path '*/vendor*/*' -not -path '*/node_modules/*' -not -path '*/tests/*' -not -path '*/test/*' -print0 | xargs -0 php -r '
+            foreach ( array_slice( $argv, 1 ) as $file ) {
+              $before = 0;
+              foreach ( token_get_all( file_get_contents( $file ) ) as $token ) {
+                $kind = is_array( $token ) ? $token[0] : 0;
+                if ( in_array( $kind, array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+                  continue;
+                }
+                if ( $kind && "wp_register_ability" === strtolower( ltrim( $token[1], "\\" ) ) && T_FUNCTION !== $before ) {
+                  echo "$file:$token[2]\n";
+                }
+                $before = $kind;
+              }
+            }' --)
+          file=$(grep -rl --include='*.php' --exclude-dir=vendor --exclude-dir=node_modules 'function test_refuses_everyone_else_with_403' . | head -1 || true)
+          if [ -z "$file" ] && [ -z "$calls" ]; then
+            echo "::notice::No abilities to test: nothing here calls wp_register_ability()."
+          elif [ -z "$file" ]; then
+            echo "$calls"
+            echo "::error::These lines register abilities and nothing tests them. Copy test-abilities.php into your tests folder and fill it in: https://github.com/courtneyr-dev/wp-release-audit-method/tree/main/plugin-theme-authors/starter-tests"
+            exit 1
+          else
+            class=$(grep -m1 -oE '^(final )?class +[A-Za-z0-9_]+' "$file" | sed 's/.* //')
+            echo "Testing abilities with $class in $file"
+            { echo "class=$class"; echo "calls=$(grep -c . <<< "$calls" || true)"; } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Composer dependencies
+        if: steps.look.outputs.class
+        run: |
+          [ ! -f composer.json ] || composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Install the WordPress test suite
+        if: steps.look.outputs.class
+        run: bash bin/install-wp-tests.sh wordpress_test root root 127.0.0.1:3306 latest
+
+      - name: Test every ability
+        if: steps.look.outputs.class
+        env:
+          CLASS: ${{ steps.look.outputs.class }}
+          CALLS: ${{ steps.look.outputs.calls }}
+        run: |
+          vendor/bin/phpunit --filter "$CLASS::" --log-junit "$RUNNER_TEMP/abilities.xml"
+          # PHPUnit also exits 0 when it skips every test or finds none, so count the abilities it tested.
+          count() { php -r '$x = simplexml_load_file( $argv[1] ); echo $x ? count( $x->xpath( $argv[2] ) ) : 0;' "$RUNNER_TEMP/abilities.xml" "$1"; }
+          tested=$(count '//testcase[starts-with(@name, "test_refuses_everyone_else_with_403") and not(skipped)]')
+          if [ "$(count '//testcase')" = 0 ]; then
+            echo "::error::PHPUnit didn't run $CLASS. Does your phpunit.xml include that file?"
+            exit 1
+          elif [ "$tested" != 0 ]; then
+            echo "::notice::Abilities tested: $tested."
+          elif [ "$CALLS" != 0 ]; then
+            echo "::error::Your code calls wp_register_ability(), but $CLASS tested no ability. Check PREFIX and cases(), and that your test bootstrap loads the plugin."
+            exit 1
+          else
+            echo "::notice::No abilities to test: $CLASS found none registered."
+          fi
+
+  # ───────────────────────────────────────────────────────────────────────────
   # The canary: does it still work on WordPress trunk?
   # This is the job that earns the workflow its keep.
   # ───────────────────────────────────────────────────────────────────────────
