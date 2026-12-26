@@ -13,6 +13,10 @@ that calls it, and keeps one issue per release.
 A self-test sends the `breaks` and `sound` fixtures through it and fails unless every planted
 failure is reported and the sound plugin passes.
 
+When the test can't finish, the report now says where it stopped. A failed login names the box that
+was empty or wrong, whether the form was sent and what WordPress answered, with a screenshot. Values
+are never written down.
+
 ### Added: plugin testing that starts at Beta 1 and follows the changes (2026-12-25)
 
 `scripts/release-focus.sh` compares two WordPress packages and intersects the difference with a
