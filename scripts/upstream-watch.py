@@ -11,7 +11,8 @@ August.
 The register is `sources/upstream-watch.csv`. Each row names an upstream path, the license
 it carries, what here was adapted from it, and the commit we last reviewed. This script
 asks GitHub what has landed since — and `--update` moves the baseline forward once a human
-has actually looked.
+has actually looked. An `upstream` that starts with https:// is a repository on a Forgejo or
+Gitea server, and that server is asked instead.
 
   python3 scripts/upstream-watch.py                      # report drift, human-readable
   python3 scripts/upstream-watch.py --format=markdown    # the issue body CI posts
@@ -31,10 +32,12 @@ a detector that stops being checked the first week the network is flaky.
 """
 
 import csv
+import io
 import json
 import os
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,6 +76,17 @@ def fetch_commits(row):
         if not f.exists():
             raise WatchError(f"fixture not found: {f}")
         return json.loads(f.read_text(encoding="utf-8"))
+
+    if row["upstream"].startswith("https://"):  # Forgejo or Gitea: same JSON shape as GitHub
+        host, _, repo = row["upstream"].removeprefix("https://").partition("/")
+        url = f"https://{host}/api/v1/repos/{repo}/commits?limit=50&stat=false"
+        if row["path"]:
+            url += f"&path={row['path']}"
+        try:
+            with urllib.request.urlopen(url, timeout=30) as resp:
+                return json.load(resp)
+        except (OSError, ValueError) as exc:
+            raise WatchError(f"{host} failed for {row['watch_id']}: {exc}") from exc
 
     endpoint = f"repos/{row['upstream']}/commits?per_page={PAGE_SIZE}"
     if row["path"]:
@@ -218,6 +232,30 @@ def run_control():
     if not truncated:
         problems.append("unknown-baseline control: expected truncated=True, got False")
 
+    # A Forgejo row MUST ask its own server, and an outage or an HTML page MUST be an error,
+    # not "no new commits".
+    forge = dict(stale, upstream="https://forge.test/o/r", path="README.md")
+    asked, real = [], urllib.request.urlopen
+    try:
+        for name, body in (("commits", fixture.read_bytes()), ("html", b"<html>"), ("down", None)):
+            def fake(url, timeout, body=body):
+                asked.append(url)
+                if body is None:
+                    raise OSError("unreachable")
+                return io.BytesIO(body)
+            urllib.request.urlopen = fake
+            try:
+                got = len(drift_for(forge, fetch_commits(forge))[0])
+            except WatchError:
+                got = "error"
+            want = 3 if name == "commits" else "error"
+            if got != want:
+                problems.append(f"forge control ({name}): expected {want}, got {got}")
+    finally:
+        urllib.request.urlopen = real
+    if asked[:1] != ["https://forge.test/api/v1/repos/o/r/commits?limit=50&stat=false&path=README.md"]:
+        problems.append(f"forge control: asked {asked[:1]}")
+
     # The register itself must parse and every active row must carry a baseline.
     try:
         rows = read_register()
@@ -233,7 +271,7 @@ def run_control():
         for p in problems:
             print(f"        {p}")
         return 4
-    print("ok    upstream-watch controls (positive, negative, unknown-baseline, register)")
+    print("ok    upstream-watch controls (positive, negative, unknown-baseline, forge, register)")
     return 0
 
 
