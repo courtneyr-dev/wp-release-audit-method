@@ -157,11 +157,13 @@ jobs:
         run: |
           mysql -h127.0.0.1 -uroot -proot -e 'CREATE DATABASE wp_beta_site'
           npm ci --prefix toolkit/scripts/plugin-beta --silent --ignore-scripts
-          rc=0
+          rc=0; set -o pipefail
           bash toolkit/scripts/plugin-beta-site.sh --from="$FROM" --to="$TO" --slug="$SLUG" \
-            --focus=out/focus.json --out=out/site "$CODE" > out/site.md || rc=$?
+            --focus=out/focus.json --out=out/site "$CODE" 2>&1 > out/site.md | tee out/site-errors.txt || rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
-          [ "$rc" != 1 ] || printf '## Upgrade test\n\nThe test itself could not finish. See the run log.\n' > out/site.md
+          if [ "$rc" = 1 ]; then
+            { printf '## Upgrade test\n\nThe test itself could not finish. It stopped here:\n\n```\n'; tail -15 out/site-errors.txt | cut -c1-400; printf '```\n'; } > out/site.md
+          fi
 
       - name: Run this repository's own PHP tests on the build
         if: steps.target.outputs.to != '' && inputs.phpunit-command != ''

@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slug: [breaks, sound]
+        slug: [breaks, sound, no-login]
     permissions:
       contents: read
       issues: write # The shared workflow asks for it. report-only means it isn't used here.
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: beta-check-*
-      - name: The broken plugin is caught, the sound one passes
+      - name: The broken plugin is caught, the sound one passes, a failed login is explained
         run: |
           fail=0
           for want in \
@@ -56,4 +56,8 @@ jobs:
             grep -qF "$want" beta-check-breaks-*/site.md || { echo "::error::Not caught: $want"; fail=1; }
           done
           grep -qF 'Nothing got worse.' beta-check-sound-*/site.md || { echo "::error::The sound plugin didn't pass"; fail=1; }
+          for want in 'could not sign in' 'form sent: no' 'username box: holds what was entered, valid' 'password box: empty, invalid (valueMissing)'; do
+            grep -qF "$want" beta-check-no-login-*/site.md || { echo "::error::A failed login isn't explained: $want"; fail=1; }
+          done
+          [ -s "$(echo beta-check-no-login-*/site/before-login-failure.png)" ] || { echo "::error::No screenshot of the failed login"; fail=1; }
           exit $fail

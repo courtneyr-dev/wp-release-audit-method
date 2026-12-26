@@ -18,3 +18,12 @@ add_action(
 		);
 	}
 );
+
+// WordPress moves focus to the username box 200 ms into the login page. This makes it land at the worst
+// moment every time: just before a password is typed in. A sound plugin still has to get tested.
+add_action(
+	'login_footer',
+	function () {
+		echo '<script>document.getElementById( "user_pass" ).addEventListener( "focus", () => setTimeout( () => document.getElementById( "user_login" ).select() ), { once: true } );</script>';
+	}
+);

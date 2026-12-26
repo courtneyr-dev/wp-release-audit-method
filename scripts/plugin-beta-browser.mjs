@@ -3,7 +3,7 @@
 //   compare <dir> <slug>                              print what the upgrade made worse
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const [ mode, ...args ] = process.argv.slice( 2 );
 const json = ( f ) => JSON.parse( readFileSync( f, 'utf8' ) );
@@ -70,10 +70,71 @@ async function visit( path ) {
 	}
 	out.pages[ path.replace( /post=\d+/, 'post=N' ) ] = { status: res?.status() ?? 0, errors: [ ...new Set( errors ) ] };
 }
-await page.goto( '/wp-login.php' );
-await page.fill( '#user_login', 'admin' );
-await page.fill( '#user_pass', process.env.WP_AUDIT_PASS );
-await Promise.all( [ page.waitForURL( /wp-admin/ ), page.click( '#wp-submit' ) ] );
+// Why the login didn't work, without ever writing down what was in the boxes. WordPress can repeat a
+// username in its error message, and the password can end up there, so the password is blanked everywhere.
+async function explainLogin( error, typed, posts ) {
+	const hide = ( text ) => text.replaceAll( typed.user_pass, '[password]' );
+	const why = await page.evaluate( ( want ) => {
+		const box = ( id ) => {
+			const el = document.getElementById( id );
+			if ( ! el ) {
+				return 'not on the page';
+			}
+			const wrong = [];
+			for ( const flag in el.validity ) {
+				if ( flag !== 'valid' && el.validity[ flag ] ) {
+					wrong.push( flag );
+				}
+			}
+			const holds = el.value === want[ id ] ? 'holds what was entered' : 'holds something else';
+			return `${ el.value ? holds : 'empty' }, ${ wrong.length ? `invalid (${ wrong.join( ', ' ) })` : 'valid' }`;
+		};
+		const boxes = { username: box( 'user_login' ), password: box( 'user_pass' ) };
+		const message = document.getElementById( 'login_error' );
+		const said = message?.innerText.trim() ?? '';
+		if ( said.includes( want.user_pass ) ) {
+			message.textContent = '[hidden: the message repeats the password]';
+		}
+		return { ...boxes, said };
+	}, typed ).catch( ( e ) => ( { said: '', unreadable: e.message.split( '\n' )[ 0 ] } ) );
+	const report = JSON.parse( hide( JSON.stringify( { error: error.message.split( '\n' )[ 0 ], url: page.url(), posts, ...why } ) ) );
+	const file = outFile.replace( /\.json$/, '-login-failure' );
+	writeFileSync( `${ file }.json`, JSON.stringify( report, null, 2 ) );
+	const shot = await page.screenshot( { path: `${ file }.png`, mask: [ page.locator( '#user_login' ), page.locator( '#user_pass' ) ], timeout: 10000 } ).then( () => `${ basename( file ) }.png`, () => 'could not be taken' );
+	console.error( [
+		'plugin-beta-browser: could not sign in to the test site, so the screens were not checked',
+		`  what failed: ${ report.error }`,
+		`  form sent: ${ posts.length ? `yes, answered ${ posts.join( ', ' ) }` : 'no' }`,
+		`  username box: ${ report.username ?? 'could not be read' }`,
+		`  password box: ${ report.password ?? 'could not be read' }`,
+		`  WordPress said: ${ report.said || 'nothing' }`,
+		`  page: ${ report.url }`,
+		`  screenshot: ${ shot }`,
+	].join( '\n' ) );
+	process.exit( 1 );
+}
+const typed = { user_login: 'admin', user_pass: process.env.WP_AUDIT_PASS };
+const posts = [];
+page.on( 'request', ( r ) => {
+	if ( r.method() === 'POST' && r.isNavigationRequest() ) {
+		const n = posts.push( 'nothing yet' ) - 1;
+		r.response().then( ( res ) => ( posts[ n ] = res?.status() ?? 'nothing' ), () => {} );
+	}
+} );
+try {
+	await page.goto( '/wp-login.php' );
+	// Set both boxes in one go. WordPress moves focus to the username 200 ms after the page draws, and if
+	// that lands while the password is being typed, the password goes in the username box and the browser
+	// refuses to send the form.
+	await page.evaluate( ( want ) => {
+		for ( const id in want ) {
+			document.getElementById( id ).value = want[ id ];
+		}
+	}, typed );
+	await Promise.all( [ page.waitForURL( /wp-admin/ ), page.click( '#wp-submit' ) ] );
+} catch ( e ) {
+	await explainLogin( e, typed, posts );
+}
 
 const editorReady = () => page.waitForFunction( () => window.wp?.data?.select( 'core/block-editor' ) && window.wp.blocks.getBlockTypes().length > 20 && window.wp.data.select( 'core/editor' ).getCurrentPostId(), null, { timeout: 25000 } );
 if ( ! existsSync( seedFile ) ) {
