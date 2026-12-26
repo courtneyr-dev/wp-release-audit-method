@@ -22,8 +22,11 @@ without updating the issue. It opens nothing without `--open`.
 
 `plugin-theme-authors/starter-tests/phpunit/test-abilities.php` runs every ability a plugin
 registers over REST, as someone allowed and as someone who isn't.
-`fixtures/abilities/prove.sh` breaks a small plugin 14 ways and checks that each one fails the test
+`fixtures/abilities/prove.sh` breaks a small plugin 15 ways and checks that each one fails the test
 meant to catch it. The self-test workflow runs it on WordPress 7.1.5 and 7.2.
+
+Since 2026-12-26 it also fails an ability whose permission check says yes to someone the ability
+then refuses. REST answers 403 either way, so the status alone doesn't show it.
 
 Don't use `'properties' => new stdClass()` for an ability with no input. Core stops with a fatal
 error when a client sends any property. Leave `properties` out and core answers 400.
