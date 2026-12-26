@@ -30,7 +30,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: courtneyr-dev/wp-release-audit-method/.github/workflows/plugin-beta.yml@5655d776859359e8a0080b636f5b25ca62769e9d # main, 2026-12-26
+    uses: courtneyr-dev/wp-release-audit-method/.github/workflows/plugin-beta.yml@a5fe52e974bd170985a22214c413f759541ab0ee # main, 2026-12-26
     with:
       to: ${{ inputs.to || '' }}
       from: ${{ inputs.from || '' }}
