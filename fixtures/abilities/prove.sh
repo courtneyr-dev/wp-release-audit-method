@@ -21,13 +21,19 @@ try() { # fault, the test that has to fail (empty: none may), text its message h
 		echo "BAD  ${1:-corrected plugin}: exit $rc, failed '${failed}', wanted '$2' saying '$3'"; tail -40 <<<"$out"; bad=1
 	fi
 }
-try ''            '' ''
-try unlisted      test_every_ability_has_a_case 'myplugin/new-ability'
-try readonly      test_says_whether_it_only_reads "'readonly' annotation is wrong or missing"
-try properties    test_schemas_are_valid_json_schema 'input.properties'
-try denied        test_runs_for_someone_allowed_and_matches_its_output_schema 'should run for editor'
-try output        test_runs_for_someone_allowed_and_matches_its_output_schema 'has invalid output'
+try '' '' ''
+try unlisted test_every_ability_has_a_case 'myplugin/new-ability'
+try readonly test_says_whether_it_only_reads "'readonly' annotation is wrong or missing"
+try properties test_schemas_are_valid_json_schema 'input.properties'
+try properties-object test_schemas_are_valid_json_schema 'input.properties'
+try named-default test_schemas_are_valid_json_schema 'input.properties.default.properties'
+try named-enum test_schemas_are_valid_json_schema 'input.properties.enum.properties'
+try named-examples test_schemas_are_valid_json_schema 'input.properties.examples.properties'
+try lost-rest test_is_in_rest_only_if_it_should_be 'myplugin/list-items should be in REST'
+try leaked test_is_in_rest_only_if_it_should_be 'myplugin/read-log should not be in REST'
+try denied test_runs_for_someone_allowed_and_matches_its_output_schema 'should run for editor'
+try output test_runs_for_someone_allowed_and_matches_its_output_schema 'has invalid output'
 try output-hidden test_runs_for_someone_allowed_and_matches_its_output_schema 'output[0] is not of type string'
-try open          test_refuses_everyone_else_with_403 'should refuse this subscriber'
-try in-callback   test_refuses_everyone_else_with_403 'should refuse this author'
+try open test_refuses_everyone_else_with_403 'should refuse this subscriber'
+try in-callback test_refuses_everyone_else_with_403 'should refuse this author'
 exit "$bad"

@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Abilities fixture
- * Description: The two abilities the starter test lists. FAULT=<name> breaks one thing, so the test can be seen failing.
+ * Description: The three abilities the starter test lists. FAULT=<name> breaks one thing, so the test can be seen failing.
  * Version: 1.0.0
  * Requires at least: 6.9
  *
@@ -27,7 +27,6 @@ add_action(
 			'category'            => 'myplugin',
 			'input_schema'        => array(
 				'type'                 => 'object',
-				'properties'           => 'properties' === $fault ? array() : new stdClass(),
 				'additionalProperties' => false,
 				'default'              => array(),
 			),
@@ -38,13 +37,46 @@ add_action(
 			'permission_callback' => fn() => current_user_can( 'denied' === $fault ? 'manage_options' : 'edit_others_posts' ),
 			'execute_callback'    => fn() => in_array( $fault, array( 'output', 'output-hidden' ), true ) ? array( array( 'title' => 'One' ) ) : array( 'One', 'Two' ),
 			'meta'                => array(
-				'show_in_rest' => true,
+				'show_in_rest' => 'lost-rest' !== $fault,
 				'annotations'  => 'readonly' === $fault ? array() : array( 'readonly' => true ),
 			),
 		);
+		if ( 'properties' === $fault ) {
+			$list['input_schema']['properties'] = array();
+		}
+		if ( 'properties-object' === $fault ) {
+			$list['input_schema']['properties'] = new stdClass();
+		}
 		wp_register_ability( 'myplugin/list-items', $list );
 		if ( 'unlisted' === $fault ) {
 			wp_register_ability( 'myplugin/new-ability', $list );
+		}
+
+		wp_register_ability(
+			'myplugin/read-log',
+			array(
+				'label'               => 'Read the log',
+				'description'         => 'Returns the last line of the log. Not for REST.',
+				'category'            => 'myplugin',
+				'output_schema'       => array( 'type' => 'string' ),
+				'permission_callback' => fn() => current_user_can( 'manage_options' ),
+				'execute_callback'    => fn() => 'Nothing happened.',
+				'meta'                => array(
+					'show_in_rest' => 'leaked' === $fault,
+					'annotations'  => array( 'readonly' => true ),
+				),
+			)
+		);
+
+		// Inputs can be named after JSON Schema keywords. The value under each one's own 'default' is
+		// data, where an empty list is fine.
+		$named = array();
+		foreach ( array( 'default', 'enum', 'examples' ) as $name ) {
+			$named[ $name ] = array(
+				'type'       => 'object',
+				'properties' => "named-$name" === $fault ? array() : array( 'note' => array( 'type' => 'string' ) ),
+				'default'    => array( 'properties' => array() ),
+			);
 		}
 
 		wp_register_ability(
@@ -55,7 +87,7 @@ add_action(
 				'category'            => 'myplugin',
 				'input_schema'        => array(
 					'type'                 => 'object',
-					'properties'           => array(
+					'properties'           => $named + array(
 						'id'    => array( 'type' => 'integer' ),
 						'title' => array( 'type' => 'string' ),
 					),

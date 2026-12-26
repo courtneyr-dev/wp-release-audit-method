@@ -18,6 +18,7 @@ class Test_Abilities extends WP_UnitTestCase {
 	/**
 	 * EDIT: one entry for every ability you register.
 	 *
+	 * rest     True when REST clients can run it, false when only PHP can.
 	 * reads    True when it changes nothing on the site.
 	 * allowed  A role that may run it.
 	 * refused  Roles that may not. For an ability that works on one person's content, list the same
@@ -28,11 +29,19 @@ class Test_Abilities extends WP_UnitTestCase {
 	public static function cases() {
 		return array(
 			'myplugin/list-items'  => array(
+				'rest'    => true,
 				'reads'   => true,
 				'allowed' => 'editor',
 				'refused' => array( 'subscriber' ),
 			),
+			'myplugin/read-log'    => array(
+				'rest'    => false,
+				'reads'   => true,
+				'allowed' => 'administrator',
+				'refused' => array( 'editor' ),
+			),
 			'myplugin/rename-item' => array(
+				'rest'    => true,
 				'reads'   => false,
 				'allowed' => 'author',
 				'refused' => array( 'subscriber', 'author' ),
@@ -68,6 +77,18 @@ class Test_Abilities extends WP_UnitTestCase {
 	}
 
 	/** @dataProvider names */
+	public function test_is_in_rest_only_if_it_should_be( $name ) {
+		$this->assertArrayHasKey( 'rest', self::cases()[ $name ], "$name: say whether REST clients can run it." );
+		wp_set_current_user( $this->user( 'administrator' ) );
+		$rest = self::cases()[ $name ]['rest'];
+		$this->assertSame(
+			$rest ? 200 : 404,
+			rest_do_request( "/wp-abilities/v1/abilities/$name" )->get_status(),
+			"$name should " . ( $rest ? '' : 'not ' ) . "be in REST. Check 'show_in_rest' in its meta."
+		);
+	}
+
+	/** @dataProvider names */
 	public function test_says_whether_it_only_reads( $name ) {
 		$annotations = $this->ability( $name )->get_meta_item( 'annotations' );
 		$this->assertSame(
@@ -84,8 +105,8 @@ class Test_Abilities extends WP_UnitTestCase {
 		foreach ( array( 'input' => $ability->get_input_schema(), 'output' => $ability->get_output_schema() ) as $which => $schema ) {
 			$this->assertSame(
 				array(),
-				self::lists_of_properties( json_decode( wp_json_encode( $schema ) ), $which ),
-				"$name: 'properties' has to be an object. An empty PHP array becomes [], which strict clients reject. Use new stdClass()."
+				self::bad_properties( $schema, $which ),
+				"$name: leave 'properties' out when there are none. An empty array() becomes [], which strict clients reject. With new stdClass(), a client that sends any property gets a fatal error from core instead of a 400."
 			);
 		}
 	}
@@ -137,12 +158,12 @@ class Test_Abilities extends WP_UnitTestCase {
 		return isset( $case['input'] ) ? $case['input']( $user_id ) : null;
 	}
 
-	/** Over REST, as a client would. An ability that isn't in REST runs in PHP, with the same answers. */
+	/** Over REST, as a client would. A case with 'rest' => false runs in PHP, with the same answers. */
 	private function run_ability( $name, $input ) {
 		$ability     = $this->ability( $name );
 		$annotations = $ability->get_meta_item( 'annotations' );
 
-		if ( ! $ability->get_meta_item( 'show_in_rest' ) ) {
+		if ( ! self::cases()[ $name ]['rest'] ) {
 			if ( true !== $ability->check_permissions( $input ) ) {
 				return array( 'status' => 403, 'data' => null );
 			}
@@ -169,17 +190,23 @@ class Test_Abilities extends WP_UnitTestCase {
 		return array( 'status' => $response->get_status(), 'data' => $response->get_data() );
 	}
 
-	/** Where in a schema 'properties' came out as a JSON list. */
-	private static function lists_of_properties( $schema, $path ) {
+	/**
+	 * Where in a schema 'properties' is anything but an array of named properties.
+	 *
+	 * Inside 'properties' every key is a name the plugin chose, so one called 'default' or 'enum' is
+	 * another schema. Anywhere else those keys hold data, which can have empty lists in it.
+	 */
+	private static function bad_properties( $schema, $path, $keys_are_names = false ) {
 		$found = array();
-		foreach ( is_object( $schema ) || is_array( $schema ) ? $schema : array() as $key => $value ) {
-			if ( in_array( $key, array( 'default', 'enum', 'examples' ), true ) ) {
+		foreach ( is_array( $schema ) ? $schema : array() as $key => $value ) {
+			if ( ! $keys_are_names && in_array( $key, array( 'default', 'enum', 'examples' ), true ) ) {
 				continue;
 			}
-			if ( 'properties' === $key && is_array( $value ) ) {
+			$is_properties = ! $keys_are_names && 'properties' === $key;
+			if ( $is_properties && ( ! is_array( $value ) || wp_is_numeric_array( $value ) ) ) {
 				$found[] = "$path.properties";
 			}
-			$found = array_merge( $found, self::lists_of_properties( $value, "$path.$key" ) );
+			$found = array_merge( $found, self::bad_properties( $value, "$path.$key", $is_properties ) );
 		}
 		return $found;
 	}
