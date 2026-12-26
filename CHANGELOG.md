@@ -5,6 +5,12 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: a monthly check for repository drift (2026-12-26)
+
+`scripts/repo-drift.py` compares each repository's description, homepage and topics with
+`scripts/repo-drift.json`, and checks its community files and "Tested up to". The Repository drift
+workflow runs it on the 3rd of each month and keeps one issue while something differs.
+
 ### Added: the upstream watch reads Forgejo and Gitea servers (2026-12-26)
 
 An `upstream` that starts with `https://` in `sources/upstream-watch.csv` is read from that server
