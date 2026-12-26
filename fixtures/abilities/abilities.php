@@ -106,6 +106,13 @@ add_action(
 					if ( 'open' === $fault ) {
 						return true;
 					}
+					// Says no when asked, then yes when run.
+					if ( 'changes-its-mind' === $fault ) {
+						static $asked = array();
+						$seen = isset( $asked[ get_current_user_id() ] );
+						$asked[ get_current_user_id() ] = true;
+						return $seen || current_user_can( 'edit_post', $input['id'] );
+					}
 					// Asks about the site, not about this item.
 					if ( in_array( $fault, array( 'in-callback', 'late-403' ), true ) ) {
 						return current_user_can( 'edit_posts' );
@@ -113,6 +120,8 @@ add_action(
 					return current_user_can( 'edit_post', $input['id'] );
 				},
 				'execute_callback'    => function ( $input ) use ( $fault ) {
+					// prove.sh reads this to see whether the write ran for someone it should refuse.
+					fwrite( STDERR, 'RAN rename-item for ' . ( current_user_can( 'edit_post', $input['id'] ) ? 'its author' : 'someone else' ) . "\n" );
 					if ( 'in-callback' === $fault && ! current_user_can( 'edit_post', $input['id'] ) ) {
 						return array( 'success' => false, 'message' => 'You cannot edit this item.' );
 					}
@@ -129,6 +138,18 @@ add_action(
 		);
 	}
 );
+
+// Refuses, but answers 200 with the refusal in the body.
+if ( 'refused-as-200' === getenv( 'FAULT' ) ) {
+	add_filter(
+		'rest_request_after_callbacks',
+		fn( $response, $handler, $request ) => is_wp_error( $response ) && str_ends_with( $request->get_route(), 'rename-item/run' )
+			? new WP_REST_Response( array( 'success' => false, 'message' => $response->get_error_message() ) )
+			: $response,
+		10,
+		3
+	);
+}
 
 // Core's own output check can be switched off, which leaves only the test's.
 if ( 'output-hidden' === getenv( 'FAULT' ) ) {

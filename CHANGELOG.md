@@ -5,6 +5,17 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: an abilities job in the compatibility starter (2026-12-26)
+
+`plugin-theme-authors/ci/wp-compat.yml` runs `test-abilities.php` on current WordPress. A plugin
+that registers abilities without testing them fails. When the job finds no abilities and no test for
+them, it passes and the run says so. The README lists what it can't see.
+
+The test now asks an ability's permission check before it runs the ability. Until now it ran first,
+so an ability that let the wrong person in really did its work before the test reported it.
+`fixtures/abilities/prove.sh` breaks the plugin 17 ways and fails if the write ever runs for someone
+it should refuse.
+
 ### Added: an object cache leg and a PHP floor job in the compatibility starter (2026-12-26)
 
 `plugin-theme-authors/ci/wp-compat.yml` runs your tests once more with SQLite Object Cache 1.7.0,
