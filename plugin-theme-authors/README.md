@@ -448,6 +448,11 @@ So the mechanics of a bump, by how you ship:
 > testing against RC1 is testing against what ships — and it means your users never see a
 > compatibility warning at all.
 
+If your repositories run [the beta check](ci/), `scripts/bump-tested-up-to.py` prepares the bump for
+all of them. List them in a config file. It opens a pull request only where that check passed on a
+Beta or RC of the release, and prints what it would change until you pass `--open`. A pass there
+covers only part of the list above, so go through the rest before you merge.
+
 > [!NOTE]
 > [The drop-in CI](ci/) warns when the `Tested up to` in your Git repo and the one wordpress.org
 > is serving stop agreeing — set your slug in `plugin-check.yml` and the drift check runs on
