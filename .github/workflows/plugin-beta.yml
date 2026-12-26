@@ -1,0 +1,216 @@
+# Test a plugin or theme against the newest WordPress Beta or RC, focused on what that build changed.
+# Other repositories call this one. Between release cycles it finds no Beta and stops green in seconds.
+name: Plugin beta check
+
+on:
+  workflow_call:
+    inputs:
+      slug:
+        description: Folder name WordPress installs it under. Blank = the repository name.
+        type: string
+        default: ''
+      php:
+        type: string
+        default: '8.5'
+      from:
+        description: Version to upgrade from. Blank = the current release.
+        type: string
+        default: ''
+      to:
+        description: Beta or RC to test. Blank = the newest one packaged.
+        type: string
+        default: ''
+      build-command:
+        description: Run before testing, for repositories that don't commit their build.
+        type: string
+        default: ''
+      phpunit-command:
+        description: Runs after bin/install-wp-tests.sh. Blank = skip PHPUnit.
+        type: string
+        default: ''
+      toolkit-ref:
+        description: Commit or branch of wp-release-audit-method to take the scripts from.
+        type: string
+        default: main
+      path:
+        description: Folder holding the plugin or theme. Blank = the top of the repository.
+        type: string
+        default: ''
+      report-only:
+        description: Report the result without failing or opening an issue.
+        type: boolean
+        default: false
+    outputs:
+      site:
+        description: Upgrade test result. 0 nothing got worse, 4 something did, 1 could not finish, blank no build to test.
+        value: ${{ jobs.beta.outputs.site }}
+
+permissions: {}
+
+jobs:
+  beta:
+    name: Beta check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      site: ${{ steps.site.outputs.rc }}
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress_test
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+    env:
+      FROM: ${{ inputs.from }}
+      SLUG: ${{ inputs.slug || github.event.repository.name }}
+      CODE: ${{ inputs.path && format('code/{0}', inputs.path) || 'code' }}
+      WP_AUDIT_CORE_CACHE: ${{ github.workspace }}/core
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: code
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: courtneyr-dev/wp-release-audit-method
+          ref: ${{ inputs.toolkit-ref }}
+          path: toolkit
+          persist-credentials: false
+
+      - name: Find the build to test
+        id: target
+        env:
+          TO: ${{ inputs.to }}
+        run: |
+          rc=0
+          [ -n "$TO" ] || TO="$(bash toolkit/scripts/check-latest-release.sh)" || rc=$?
+          case "$rc" in
+            0) echo "to=$TO" >> "$GITHUB_OUTPUT" ;;
+            2) echo "No WordPress Beta or RC is out. Nothing to test." >> "$GITHUB_STEP_SUMMARY" ;;
+            3) echo "A build is announced but not packaged yet. The next run will test it." >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "::error::Could not find out whether a Beta is out (exit $rc)"; exit 1 ;;
+          esac
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
+        if: steps.target.outputs.to != ''
+        with:
+          php-version: ${{ inputs.php }}
+          tools: composer:v2, wp-cli
+          extensions: mysqli
+          coverage: none
+
+      - name: Compare the two builds with this code
+        if: steps.target.outputs.to != ''
+        id: focus
+        env:
+          TO: ${{ steps.target.outputs.to }}
+        run: |
+          mkdir -p out
+          args=(--to="$TO"); [ -z "$FROM" ] || args+=(--from="$FROM")
+          for f in json markdown; do
+            rc=0; bash toolkit/scripts/release-focus.sh "${args[@]}" --format=$f "$CODE" > "out/focus.$f" || rc=$?
+            [ "$rc" = 0 ] || [ "$rc" = 4 ] || exit "$rc"
+          done
+          sed -i "s/^## $(basename "$CODE")$/## $SLUG/" out/focus.markdown
+          echo "from=$(jq -r .from out/focus.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Install what the code needs
+        if: steps.target.outputs.to != ''
+        working-directory: ${{ env.CODE }}
+        env:
+          BUILD: ${{ inputs.build-command }}
+        run: |
+          [ ! -f composer.json ] || composer install --no-dev --prefer-dist --no-progress --no-interaction
+          [ -z "$BUILD" ] || bash -c "$BUILD"
+
+      - name: Upgrade a site running it
+        if: steps.target.outputs.to != ''
+        id: site
+        env:
+          TO: ${{ steps.target.outputs.to }}
+          FROM: ${{ steps.focus.outputs.from }}
+          WP_AUDIT_DB_HOST: 127.0.0.1
+          WP_AUDIT_DB_NAME: wp_beta_site
+          WP_AUDIT_DB_USER: root
+          WP_AUDIT_DB_PASS: root
+          WP_AUDIT_BROWSER_CHANNEL: chrome
+        run: |
+          mysql -h127.0.0.1 -uroot -proot -e 'CREATE DATABASE wp_beta_site'
+          mkdir -p browser && cd browser
+          npm init -y > /dev/null && npm install --silent --ignore-scripts playwright@1.60.0
+          rc=0
+          bash ../toolkit/scripts/plugin-beta-site.sh --from="$FROM" --to="$TO" --slug="$SLUG" \
+            --focus=../out/focus.json --out=../out/site "../$CODE" > ../out/site.md || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          [ "$rc" != 1 ] || printf '## Upgrade test\n\nThe test itself could not finish. See the run log.\n' > ../out/site.md
+
+      - name: Run this repository's own PHP tests on the build
+        if: steps.target.outputs.to != '' && inputs.phpunit-command != ''
+        id: phpunit
+        working-directory: ${{ env.CODE }}
+        env:
+          TO: ${{ steps.target.outputs.to }}
+          CMD: ${{ inputs.phpunit-command }}
+        run: |
+          sudo apt-get update > /dev/null && sudo apt-get install -y subversion > /dev/null
+          composer install --prefer-dist --no-progress --no-interaction
+          # A release's test branch doesn't exist until partway through its cycle. Until then the
+          # Beta is cut from trunk, so trunk's tests are the matching ones.
+          lib="$TO"
+          curl -sfI -o /dev/null "https://develop.svn.wordpress.org/branches/${TO%-*}/" || lib=trunk
+          bash bin/install-wp-tests.sh wordpress_test root root 127.0.0.1 "$lib" true
+          rc=0; set -o pipefail
+          bash -c "$CMD" 2>&1 | tee "$GITHUB_WORKSPACE/out/phpunit.txt" || rc=$?
+          { echo "rc=$rc"; echo "lib=$lib"; } >> "$GITHUB_OUTPUT"
+
+      - name: Write the report
+        if: steps.target.outputs.to != ''
+        id: report
+        env:
+          TO: ${{ steps.target.outputs.to }}
+          SITE: ${{ steps.site.outputs.rc }}
+          UNIT: ${{ steps.phpunit.outputs.rc }}
+          LIB: ${{ steps.phpunit.outputs.lib }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$SITE" in 0) s=Passed ;; 4) s='**Something got worse**' ;; *) s='**Could not finish**' ;; esac
+          case "$UNIT" in '') u='Not set up here' ;; 0) u="Passed on $LIB" ;; *) u="**Failed on $LIB**" ;; esac
+          {
+            printf 'Tested **%s** at `%s` on **WordPress %s**. [Run log](%s)\n\n' "$SLUG" "$(git -C code rev-parse --short HEAD)" "$TO" "$RUN"
+            printf -- '- Upgrade test: %s\n- PHP tests: %s\n\n' "$s" "$u"
+            cat out/site.md
+            echo; sed 's/^# /## /' out/focus.markdown
+          } > out/report.md
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && steps.target.outputs.to != ''
+        with:
+          name: beta-check-${{ env.SLUG }}-${{ steps.target.outputs.to }}
+          path: out
+
+      - name: Update the issue for this release
+        if: steps.report.outcome == 'success' && !inputs.report-only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TO: ${{ steps.target.outputs.to }}
+        run: |
+          title="WordPress ${TO%-*}: beta test results and what to check"
+          # Issue bodies stop at 65,536 characters. The whole report is attached to the run.
+          head -c 60000 out/report.md > out/issue.md
+          n="$(gh issue list --state all --limit 200 --json number,title | jq -r --arg t "$title" '.[] | select(.title == $t) | .number' | head -1)"
+          if [ -n "$n" ]; then gh issue edit "$n" --body-file out/issue.md; else gh issue create --title "$title" --body-file out/issue.md; fi
+
+      - name: Fail when something broke
+        if: steps.target.outputs.to != '' && !inputs.report-only
+        env:
+          SITE: ${{ steps.site.outputs.rc }}
+          UNIT: ${{ steps.phpunit.outputs.rc }}
+        run: |
+          if [ "$SITE" != 0 ] || [ "${UNIT:-0}" != 0 ]; then echo "::error::See this run's summary"; exit 1; fi

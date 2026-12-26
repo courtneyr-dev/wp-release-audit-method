@@ -1,0 +1,59 @@
+# Does the beta check still catch a broken plugin, and still pass a sound one?
+name: Beta check self-test
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/plugin-beta*.yml'
+      - 'scripts/plugin-beta*'
+      - 'scripts/release-focus.*'
+      - 'fixtures/release-focus/**'
+  schedule:
+    - cron: '20 13 1 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: beta-self-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        slug: [breaks, sound]
+    permissions:
+      contents: read
+      issues: write # The shared workflow asks for it. report-only means it isn't used here.
+    uses: ./.github/workflows/plugin-beta.yml
+    with:
+      slug: ${{ matrix.slug }}
+      path: fixtures/release-focus/${{ matrix.slug }}
+      from: '7.1.5'
+      to: 7.2-beta1
+      report-only: true
+      toolkit-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  verdict:
+    needs: run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: beta-check-*
+      - name: The broken plugin is caught, the sound one passes
+        run: |
+          fail=0
+          for want in \
+            'critical error message' \
+            'console: breaks: front end' \
+            'is no longer in the admin menu' \
+            'is invalid when reopened' \
+            'breaks_function_core_removed'; do
+            grep -qF "$want" beta-check-breaks-*/site.md || { echo "::error::Not caught: $want"; fail=1; }
+          done
+          grep -qF 'Nothing got worse.' beta-check-sound-*/site.md || { echo "::error::The sound plugin didn't pass"; fail=1; }
+          exit $fail

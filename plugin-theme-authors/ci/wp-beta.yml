@@ -1,0 +1,36 @@
+# Goes in each plugin or theme repository. Between release cycles it stops green in seconds.
+name: WordPress beta
+
+on:
+  schedule:
+    - cron: '30 14 * * *'
+  workflow_dispatch:
+    inputs:
+      to:
+        description: Beta or RC to test, such as 7.3-beta1. Blank = the newest.
+        required: false
+        type: string
+      from:
+        description: Version to upgrade from. Blank = the current release.
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: wp-beta
+
+jobs:
+  beta:
+    permissions:
+      contents: read
+      issues: write
+    # EDIT: pin to a commit SHA once the shared workflow has merged.
+    uses: courtneyr-dev/wp-release-audit-method/.github/workflows/plugin-beta.yml@main
+    with:
+      to: ${{ inputs.to || '' }}
+      from: ${{ inputs.from || '' }}
+      # EDIT: the folder name WordPress.org installs it under.
+      slug: your-plugin
+      # EDIT, or delete if there's no bin/install-wp-tests.sh.
+      phpunit-command: vendor/bin/phpunit
