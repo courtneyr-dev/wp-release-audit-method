@@ -49,6 +49,37 @@ jobs:
             security
             accessibility
 
+  # Plugin Check reads translated strings in PHP only. This also reads JavaScript, and
+  # notices plurals that don't match and two different notes to translators for one string.
+  translations:
+    name: Translation strings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
+        with:
+          php-version: '8.3'
+          tools: wp-cli
+          coverage: none
+        env:
+          fail-fast: 'true'
+
+      # `wp i18n audit` needs WP-CLI 3 and exits 0 whatever it finds, so read what it prints.
+      # EDIT: add --exclude=build if you commit built files.
+      - name: Audit translated strings
+        run: |
+          wp i18n audit . --format=github-actions > "$RUNNER_TEMP/i18n.txt" \
+            || { cat "$RUNNER_TEMP/i18n.txt"; echo "::error::wp i18n audit didn't finish, so nothing was checked."; exit 1; }
+          cat "$RUNNER_TEMP/i18n.txt"
+          if grep -q '^::warning' "$RUNNER_TEMP/i18n.txt"; then
+            echo "::error::Fix the translation problems listed above."
+            exit 1
+          fi
+          echo "No translation problems found."
+
   readme:
     name: readme.txt sanity
     runs-on: ubuntu-latest
