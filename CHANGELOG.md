@@ -9,6 +9,7 @@ cadence rather than its own, so entries are grouped by what changed.
 
 `.github/workflows/plugin-beta.yml` runs the comparison and the upgrade test for any repository
 that calls it, and keeps one issue per release.
+`plugin-theme-authors/ci/wp-beta.yml` is the copy to start from.
 A self-test sends the `breaks` and `sound` fixtures through it and fails unless every planted
 failure is reported and the sound plugin passes.
 

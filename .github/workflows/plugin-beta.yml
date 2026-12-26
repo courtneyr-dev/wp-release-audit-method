@@ -25,7 +25,7 @@ on:
         type: string
         default: ''
       phpunit-command:
-        description: Runs after bin/install-wp-tests.sh. Blank = skip PHPUnit.
+        description: Runs with WP_TESTS_DIR and WP_CORE_DIR set to the build. Blank = skip PHPUnit.
         type: string
         default: ''
       path:
@@ -150,21 +150,19 @@ jobs:
       - name: Run this repository's own PHP tests on the build
         if: steps.target.outputs.to != '' && inputs.phpunit-command != ''
         id: phpunit
-        working-directory: ${{ env.CODE }}
         env:
+          WP_AUDIT_DB_HOST: 127.0.0.1
+          WP_AUDIT_DB_NAME: wordpress_test
+          WP_AUDIT_DB_USER: root
+          WP_AUDIT_DB_PASS: root
           TO: ${{ steps.target.outputs.to }}
           CMD: ${{ inputs.phpunit-command }}
         run: |
-          sudo apt-get update > /dev/null && sudo apt-get install -y subversion > /dev/null
-          composer install --prefer-dist --no-progress --no-interaction
-          # A release's test branch doesn't exist until partway through its cycle. Until then the
-          # Beta is cut from trunk, so trunk's tests are the matching ones.
-          lib="$TO"
-          curl -sfI -o /dev/null "https://develop.svn.wordpress.org/branches/${TO%-*}/" || lib=trunk
-          bash bin/install-wp-tests.sh wordpress_test root root 127.0.0.1 "$lib" true
+          (cd "$CODE" && composer install --prefer-dist --no-progress --no-interaction)
           rc=0; set -o pipefail
-          bash -c "$CMD" 2>&1 | tee "$GITHUB_WORKSPACE/out/phpunit.txt" || rc=$?
-          { echo "rc=$rc"; echo "lib=$lib"; } >> "$GITHUB_OUTPUT"
+          bash toolkit/scripts/plugin-beta-tests.sh "$TO" "$CODE" bash -c "$CMD" 2>&1 | tee out/phpunit.txt || rc=$?
+          lib="$(sed -n 's/.*with the test library from //p' out/phpunit.txt | head -1)"
+          { echo "rc=$rc"; echo "lib=${lib:-unknown}"; } >> "$GITHUB_OUTPUT"
 
       - name: Write the report
         if: steps.target.outputs.to != ''
@@ -177,11 +175,12 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           case "$SITE" in 0) s=Passed ;; 4) s='**Something got worse**' ;; *) s='**Could not finish**' ;; esac
-          case "$UNIT" in '') u='Not set up here' ;; 0) u="Passed on $LIB" ;; *) u="**Failed on $LIB**" ;; esac
+          case "$UNIT" in '') u='Not set up here' ;; 0) u="Passed, with the $LIB test library" ;; *) u="**Failed**, with the $LIB test library" ;; esac
           {
             printf 'Tested **%s** at `%s` on **WordPress %s**. [Run log](%s)\n\n' "$SLUG" "$(git -C code rev-parse --short HEAD)" "$TO" "$RUN"
             printf -- '- Upgrade test: %s\n- PHP tests: %s\n\n' "$s" "$u"
             cat out/site.md
+            if [ "${UNIT:-0}" != 0 ]; then printf '\n<details><summary>End of the PHP test output</summary>\n\n```\n'; tail -60 out/phpunit.txt | cut -c1-400; printf '```\n\n</details>\n'; fi
             echo; sed 's/^# /## /' out/focus.markdown
           } > out/report.md
           cat out/report.md >> "$GITHUB_STEP_SUMMARY"

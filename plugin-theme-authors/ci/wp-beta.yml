@@ -1,0 +1,37 @@
+# Copy to .github/workflows/ in your plugin or theme repository and change the lines marked EDIT.
+# Tests your code on each new WordPress Beta and RC, against what that build changed.
+# Between release cycles it stops green in seconds.
+name: WordPress beta
+
+on:
+  schedule:
+    - cron: '5 14 * * *'
+  workflow_dispatch:
+    inputs:
+      to:
+        description: Beta or RC to test, such as 7.3-beta1. Blank = the newest.
+        required: false
+        type: string
+      from:
+        description: Version to upgrade from. Blank = the current release.
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: wp-beta
+
+jobs:
+  beta:
+    permissions:
+      contents: read
+      issues: write
+    uses: courtneyr-dev/wp-release-audit-method/.github/workflows/plugin-beta.yml@559ba41ee1f5889d7bb16ca35b1fe1497df454cf # main, 2026-12-25
+    with:
+      to: ${{ inputs.to || '' }}
+      from: ${{ inputs.from || '' }}
+      # EDIT: the folder name WordPress.org installs it under.
+      slug: your-plugin
+      # EDIT, or delete this line if you have no PHPUnit tests that load WordPress.
+      phpunit-command: vendor/bin/phpunit
