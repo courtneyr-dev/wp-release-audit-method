@@ -5,6 +5,12 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: a check of translated strings in the Plugin Check starter (2026-12-26)
+
+`plugin-theme-authors/ci/plugin-check.yml` runs `wp i18n audit` and fails when it finds a problem.
+The command exits 0 either way. It reads JavaScript, which Plugin Check doesn't. It doesn't find
+text that was never wrapped for translation, and it skips strings that use another text domain.
+
 ### Added: a starter test for the Abilities API (2026-12-25)
 
 `plugin-theme-authors/starter-tests/phpunit/test-abilities.php` runs every ability a plugin
