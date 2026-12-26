@@ -31,12 +31,16 @@ gh, so the controls below run offline in CI. A detector whose controls need the 
 a detector that stops being checked the first week the network is flaky.
 """
 
+import contextlib
 import csv
+import http.client
 import io
 import json
 import os
+import re
 import subprocess
 import sys
+import unicodedata
 import urllib.request
 from pathlib import Path
 
@@ -68,6 +72,46 @@ def read_register(path=REGISTER):
     return rows
 
 
+def printable(text):
+    """The text on one line, with control and invisible formatting characters as spaces."""
+    return "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp") else c for c in str(text))
+
+
+def checked(row, answer):
+    """The commits as {sha, date, title}, or WatchError.
+
+    The server's answer ends up in a GitHub issue, so nothing in it is trusted. An empty
+    list is an error too: GitHub sends one when the watched path was renamed.
+    """
+    who = row["watch_id"]
+    if not isinstance(answer, list):
+        raise WatchError(f"{who}: the answer isn't a list of commits: {json.dumps(answer)[:200]}")
+    if not answer:
+        raise WatchError(f"{who}: no commits. Was {row['path'] or 'the repository'} moved or renamed?")
+    out = []
+    for c in answer:
+        commit = c.get("commit") if isinstance(c, dict) else None
+        if not isinstance(commit, dict):
+            raise WatchError(f"{who}: the answer holds something that isn't a commit: {json.dumps(c)[:200]}")
+        sha = str(c.get("sha"))
+        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", sha):
+            raise WatchError(f"{who}: '{sha[:80]}' isn't a commit id")
+        # Git allows a commit without an author. The committer's date is the next best thing.
+        dates = [str(p["date"])[:10] for p in (commit.get("author"), commit.get("committer"))
+                 if isinstance(p, dict) and p.get("date")]
+        if dates and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", dates[0]):
+            raise WatchError(f"{who}: '{dates[0]}' on commit {sha[:8]} isn't a date")
+        title = printable(str(commit.get("message") or "").split("\n")[0]).replace("`", "'").strip()
+        out.append({"sha": sha, "date": dates[0] if dates else "no date", "title": title[:200] or "(no title)"})
+    return out
+
+
+def commit_url(row, commit):
+    """Built from the register, because the server's own html_url could point anywhere."""
+    base = row["upstream"] if row["upstream"].startswith("https://") else f"https://github.com/{row['upstream']}"
+    return f"{base}/commit/{commit['sha']}"
+
+
 def fetch_commits(row):
     """Newest-first commits touching this row's path. Fixture wins when set."""
     fixture_dir = os.environ.get("WP_AUDIT_UPSTREAM_FIXTURE")
@@ -75,7 +119,7 @@ def fetch_commits(row):
         f = Path(fixture_dir) / f"{row['watch_id']}.json"
         if not f.exists():
             raise WatchError(f"fixture not found: {f}")
-        return json.loads(f.read_text(encoding="utf-8"))
+        return checked(row, json.loads(f.read_text(encoding="utf-8")))
 
     if row["upstream"].startswith("https://"):  # Forgejo or Gitea: same JSON shape as GitHub
         host, _, repo = row["upstream"].removeprefix("https://").partition("/")
@@ -84,26 +128,27 @@ def fetch_commits(row):
             url += f"&path={row['path']}"
         try:
             with urllib.request.urlopen(url, timeout=30) as resp:
-                return json.load(resp)
-        except (OSError, ValueError) as exc:
+                answer = json.load(resp)
+        except (OSError, ValueError, http.client.HTTPException) as exc:
             raise WatchError(f"{host} failed for {row['watch_id']}: {exc}") from exc
+        return checked(row, answer)
 
     endpoint = f"repos/{row['upstream']}/commits?per_page={PAGE_SIZE}"
     if row["path"]:
         endpoint += f"&path={row['path']}"
     proc = subprocess.run(
         ["gh", "api", endpoint, "--jq",
-         "[.[] | {sha, commit: {author: {name: .commit.author.name, "
-         "date: .commit.author.date}, message: .commit.message}, html_url}]"],
+         "[.[] | {sha, commit: {author: .commit.author, committer: .commit.committer, message: .commit.message}}]"],
         capture_output=True, text=True,
     )
     if proc.returncode != 0:
         err = (proc.stderr or "").strip().splitlines()
         raise WatchError(f"gh api failed for {row['watch_id']}: {err[-1] if err else 'no output'}")
     try:
-        return json.loads(proc.stdout or "[]")
+        answer = json.loads(proc.stdout or "[]")
     except json.JSONDecodeError as exc:
         raise WatchError(f"unparseable gh output for {row['watch_id']}: {exc}") from exc
+    return checked(row, answer)
 
 
 def drift_for(row, commits):
@@ -125,10 +170,6 @@ def drift_for(row, commits):
     return new, True
 
 
-def subject(commit):
-    return commit["commit"]["message"].split("\n")[0].strip()
-
-
 def render_text(results):
     out = []
     for row, new, truncated in results:
@@ -140,7 +181,7 @@ def render_text(results):
         count = f"{len(new)}+" if truncated else str(len(new))
         out.append(f"DRIFT {head} — {count} new commit(s) since {row['baseline_sha'][:8]} ({row['baseline_date']})")
         for c in new[:10]:
-            out.append(f"        {c['sha'][:8]}  {c['commit']['author']['date'][:10]}  {subject(c)}")
+            out.append(f"        {c['sha'][:8]}  {c['date']}  {c['title']}")
         if len(new) > 10:
             out.append(f"        … and {len(new) - 10} more")
         if truncated:
@@ -167,7 +208,8 @@ def render_markdown(results):
                    f"{row['license']}, {row['author']}.")
         out.append("")
         for c in new[:20]:
-            out.append(f"- [`{c['sha'][:8]}`]({c['html_url']}) {c['commit']['author']['date'][:10]} — {subject(c)}")
+            # The title is a stranger's text. In a code span, GitHub renders no mention, link or image.
+            out.append(f"- [`{c['sha'][:8]}`]({commit_url(row, c)}) {c['date']} — `{c['title']}`")
         if len(new) > 20:
             out.append(f"- … and {len(new) - 20} more")
         if truncated:
@@ -204,16 +246,17 @@ def run_control():
     if not fixture.exists():
         print(f"FAIL  control fixture missing: {fixture}")
         return 4
-    commits = json.loads(fixture.read_text(encoding="utf-8"))
-    if len(commits) < 3:
-        print(f"FAIL  control fixture needs 3+ commits, has {len(commits)}")
+    raw = json.loads(fixture.read_text(encoding="utf-8"))
+    if len(raw) < 4:
+        print(f"FAIL  control fixture needs 4+ commits, has {len(raw)}")
         return 4
 
     problems = []
 
     # Positive: a baseline three commits back MUST report exactly three new.
-    stale = {"watch_id": "CTL", "upstream": "x/y", "path": "", "baseline_sha": commits[3]["sha"],
+    stale = {"watch_id": "CTL", "upstream": "x/y", "path": "", "baseline_sha": raw[3]["sha"],
              "baseline_date": "", "license": "", "author": "", "integrated_into": ""}
+    commits = checked(stale, raw)
     new, truncated = drift_for(stale, commits)
     if len(new) != 3 or truncated:
         problems.append(f"positive control: expected 3 new and truncated=False, "
@@ -232,16 +275,52 @@ def run_control():
     if not truncated:
         problems.append("unknown-baseline control: expected truncated=True, got False")
 
+    # The fixture's last commit is hostile: a mention, an issue link, a link, an image, backticks,
+    # an escape code and line breaks in its title and html_url. It MUST stay one line of plain text.
+    page = render_markdown([(unknown, new, truncated)]).split("\n")
+    want = (f"- [`{raw[-1]['sha'][:8]}`](https://github.com/x/y/commit/{raw[-1]['sha']}) 2026-08-07 — "
+            "`@octocat fixes #1 ' [a](https://evil.test) ![b](https://evil.test/b.png)  [31m # Planted heading`")
+    if want not in page:
+        problems.append(f"hostile control: got {[line for line in page if raw[-1]['sha'][:8] in line]}")
+    if any("Planted" in line for line in page if line != want) or len([x for x in page if x.startswith("- ")]) != len(raw):
+        problems.append("hostile control: the commit added lines of its own")
+
+    # An answer that can't be right MUST be an error. A commit without an author is fine.
+    good = {"sha": "a" * 40, "commit": {"author": {"date": "2026-08-07T00:00:00Z"}, "message": "x"}}
+    for name, answer in (
+        ("empty list", []), ("object", {"message": "Server Error"}), ("null", None), ("not a commit", ["x"]),
+        ("short id", [{**good, "sha": "abc1234"}]), ("id with a line break", [{**good, "sha": "a" * 40 + "\n"}]),
+        ("bad date", [{**good, "commit": {"author": {"date": "](https://e"}, "message": "x"}}]),
+    ):
+        with contextlib.suppress(WatchError):
+            problems.append(f"answer control ({name}): expected an error, got {checked(stale, answer)}")
+    for name, commit, date in (
+        ("no author", {"author": None, "message": "x"}, "no date"),
+        ("committer only", {"author": None, "committer": {"date": "2026-08-07T00:00:00Z"}, "message": "x"}, "2026-08-07"),
+        ("64-character id", good["commit"], "2026-08-07"),
+    ):
+        got = checked(stale, [{"sha": "a" * (64 if "64" in name else 40), "commit": commit}])[0]["date"]
+        if got != date:
+            problems.append(f"answer control ({name}): expected {date}, got {got}")
+
+    # An error MUST print on one line, without the server's control characters.
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        complain(WatchError("bad\x1b[31m\n::error::planted\r"))
+    if said.getvalue() != "upstream-watch: bad [31m ::error::planted \n":
+        problems.append(f"error text control: got {said.getvalue()!r}")
+
     # A Forgejo row MUST ask its own server, and an outage or an HTML page MUST be an error,
     # not "no new commits".
     forge = dict(stale, upstream="https://forge.test/o/r", path="README.md")
     asked, real = [], urllib.request.urlopen
     try:
-        for name, body in (("commits", fixture.read_bytes()), ("html", b"<html>"), ("down", None)):
+        for name, body in (("commits", fixture.read_bytes()), ("html", b"<html>"), ("empty", b"[]"),
+                           ("down", OSError("unreachable")), ("cut off", http.client.IncompleteRead(b""))):
             def fake(url, timeout, body=body):
                 asked.append(url)
-                if body is None:
-                    raise OSError("unreachable")
+                if isinstance(body, Exception):
+                    raise body
                 return io.BytesIO(body)
             urllib.request.urlopen = fake
             try:
@@ -271,8 +350,13 @@ def run_control():
         for p in problems:
             print(f"        {p}")
         return 4
-    print("ok    upstream-watch controls (positive, negative, unknown-baseline, forge, register)")
+    print("ok    upstream-watch controls (positive, negative, unknown-baseline, hostile, answers, error text, forge, register)")
     return 0
+
+
+def complain(exc):
+    print(f"upstream-watch: {printable(exc)}", file=sys.stderr)
+    return 1
 
 
 def main(argv):
@@ -296,8 +380,7 @@ def main(argv):
     try:
         rows = read_register()
     except WatchError as exc:
-        print(f"upstream-watch: {exc}", file=sys.stderr)
-        return 1
+        return complain(exc)
 
     active = [r for r in rows if r["status"] == "active" and (only is None or r["watch_id"] == only)]
     if not active:
@@ -309,8 +392,7 @@ def main(argv):
         try:
             commits = fetch_commits(row)
         except WatchError as exc:
-            print(f"upstream-watch: {exc}", file=sys.stderr)
-            return 1
+            return complain(exc)
         results.append((row, *drift_for(row, commits)))
 
     print(render_markdown(results) if fmt == "markdown" else render_text(results))
@@ -322,7 +404,7 @@ def main(argv):
             if hit:
                 newest = hit[1][0]
                 row["baseline_sha"] = newest["sha"]
-                row["baseline_date"] = newest["commit"]["author"]["date"][:10]
+                row["baseline_date"] = newest["date"] if newest["date"] != "no date" else ""
         write_register(rows)
         print(f"\nBaselines moved forward for: {', '.join(sorted(drifted))}")
         print("Commit sources/upstream-watch.csv — the register is the record that a human looked.")
