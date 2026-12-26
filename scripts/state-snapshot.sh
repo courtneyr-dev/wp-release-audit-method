@@ -6,16 +6,24 @@
 #   bash scripts/state-snapshot.sh --env=ddev ~/wp-test --since=before.txt
 #
 # With --since, + is new and - is gone. Each line is one name: an option, a cron event, a rewrite
-# rule, a table, a role's capability, a meta key, a taxonomy or a post type.
+# pattern, a table, a role, a role's capability, a meta key, a taxonomy or a post type.
 #
-# Limits: names only, so a changed value doesn't show. Transients are left out because core makes
-# and drops them all the time. On multisite it reads the main site only. A new, empty site hides
-# leftovers that need real content, so add some first (scripts/seed-test-content.sh).
+# Limits:
+#   - Names only, so a changed value doesn't show.
+#   - It doesn't see uploaded files, new users, a capability given to one user, comment types, or
+#     new pages and posts of a type the site already has.
+#   - A name can hold a secret too, such as a rewrite pattern with a private path. Read a list
+#     before you share it.
+#   - Transients are left out because core makes and drops them all the time.
+#   - On multisite it reads the main site only.
+#   - A new, empty site hides leftovers that need real content, so add some first
+#     (scripts/seed-test-content.sh).
 #
 # Exit codes: 0 a complete list, or no difference; 3 differences found; 1 an error. An incomplete
 # list is never printed or compared, because it would look like a clean result.
 
 set -uo pipefail
+die() { echo "state-snapshot: $*" >&2; exit 1; }
 
 DRIVER="${WP_AUDIT_ENV:-}"
 PROJ="."
@@ -23,16 +31,15 @@ SINCE=""
 for a in "$@"; do
   case "$a" in
     --env=*)   DRIVER="${a#--env=}" ;;
-    --since=*) SINCE="${a#--since=}" ;;
-    -*)        echo "state-snapshot: unknown option $a" >&2; exit 1 ;;
+    --since=*) SINCE="${a#--since=}"; [ -n "$SINCE" ] || die "--since= needs a file" ;;
+    -*)        die "unknown option $a" ;;
     *)         PROJ="$a" ;;
   esac
 done
 
 # Every site has options, and the list is sorted, so a file without siteurl isn't a whole one.
 if [ -n "$SINCE" ] && ! grep -q '^option siteurl$' "$SINCE" 2>/dev/null; then
-  echo "state-snapshot: $SINCE isn't a complete snapshot" >&2
-  exit 1
+  die "$SINCE isn't a complete snapshot"
 fi
 
 # shellcheck source=/dev/null
@@ -57,9 +64,10 @@ foreach ( (array) get_option( "cron" ) as $hooks ) {
 		foreach ( $events as $e ) { $out[] = "cron $hook " . ( $e["schedule"] ? $e["schedule"] : "once" ); }
 	}
 }
-foreach ( array_filter( (array) get_option( "rewrite_rules" ) ) as $match => $query ) { $out[] = "rewrite $match $query"; }
+foreach ( array_filter( (array) get_option( "rewrite_rules" ) ) as $match => $query ) { $out[] = "rewrite $match"; }
 foreach ( $col( "SHOW TABLES" ) as $n ) { $out[] = "table $n"; }
 foreach ( wp_roles()->roles as $role => $data ) {
+	$out[] = "role $role";
 	foreach ( $data["capabilities"] as $cap => $on ) { $out[] = "capability $role $cap"; }
 }
 foreach ( array( "post", "user", "term", "comment" ) as $type ) {
@@ -73,24 +81,24 @@ foreach ( $out as $line ) { echo "state " . str_replace( array( "\r", "\n" ), " 
 echo "state-end " . count( $out ) . "\n";
 '
 
-RAW="$(env_wp eval "$CODE" | tr -d '\r')" || { echo "state-snapshot: WP-CLI failed, so there is no list" >&2; exit 1; }
+RAW="$(env_wp eval "$CODE" | tr -d '\r')" || die "WP-CLI failed, so there is no list"
 
 # WP-CLI can print PHP notices to stdout, so keep only our own lines, and count them.
 LIST="$(printf '%s\n' "$RAW" | sed -n 's/^state //p')"
 WANT="$(printf '%s\n' "$RAW" | sed -n 's/^state-end //p')"
 GOT="$(printf '%s\n' "$LIST" | grep -c .)"
 if [ -z "$WANT" ] || [ "$GOT" != "$WANT" ]; then
-  echo "state-snapshot: got $GOT of ${WANT:-an unknown number of} lines, so the list is incomplete" >&2
-  exit 1
+  die "got $GOT of ${WANT:-an unknown number of} lines, so the list is incomplete"
 fi
-LIST="$(printf '%s\n' "$LIST" | LC_ALL=C sort -u)"
+LIST="$(printf '%s\n' "$LIST" | LC_ALL=C sort -u)" || die "could not sort the list"
 
 if [ -z "$SINCE" ]; then
   printf '%s\n' "$LIST"
   exit 0
 fi
-NEW="$(LC_ALL=C comm -13 "$SINCE" <(printf '%s\n' "$LIST") | sed 's/^/+ /')"
-GONE="$(LC_ALL=C comm -23 "$SINCE" <(printf '%s\n' "$LIST") | sed 's/^/- /')"
+# Two empty answers mean "no difference", so neither may be empty because a command failed.
+NEW="$(printf '%s\n' "$LIST" | LC_ALL=C comm -13 "$SINCE" - | sed 's/^/+ /')" || die "could not compare with $SINCE"
+GONE="$(printf '%s\n' "$LIST" | LC_ALL=C comm -23 "$SINCE" - | sed 's/^/- /')" || die "could not compare with $SINCE"
 if [ -z "$NEW$GONE" ]; then
   echo "no difference ($(printf '%s\n' "$LIST" | grep -c .) names)"
   exit 0
