@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/plugin-beta*.yml'
       - 'scripts/plugin-beta*'
+      - 'scripts/plugin-beta/**'
       - 'scripts/release-focus.*'
       - 'fixtures/release-focus/**'
   schedule:
@@ -27,14 +28,13 @@ jobs:
     permissions:
       contents: read
       issues: write # The shared workflow asks for it. report-only means it isn't used here.
-    uses: ./.github/workflows/plugin-beta.yml
+    uses: $/.github/workflows/plugin-beta.yml
     with:
       slug: ${{ matrix.slug }}
       path: fixtures/release-focus/${{ matrix.slug }}
       from: '7.1.5'
       to: 7.2-beta1
       report-only: true
-      toolkit-ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
   verdict:
     needs: run

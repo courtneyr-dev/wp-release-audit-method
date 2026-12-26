@@ -1,0 +1,8 @@
+{
+  "name": "plugin-beta",
+  "private": true,
+  "description": "The browser plugin-beta-site.sh drives. Locked so every run uses the same build.",
+  "dependencies": {
+    "playwright": "1.60.0"
+  }
+}

@@ -28,10 +28,6 @@ on:
         description: Runs after bin/install-wp-tests.sh. Blank = skip PHPUnit.
         type: string
         default: ''
-      toolkit-ref:
-        description: Commit or branch of wp-release-audit-method to take the scripts from.
-        type: string
-        default: main
       path:
         description: Folder holding the plugin or theme. Blank = the top of the repository.
         type: string
@@ -54,9 +50,10 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      issues: write
     outputs:
       site: ${{ steps.site.outputs.rc }}
+      to: ${{ steps.target.outputs.to }}
+      report: ${{ steps.report.outcome }}
     services:
       mysql:
         image: mysql:8.0
@@ -77,8 +74,9 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          repository: courtneyr-dev/wp-release-audit-method
-          ref: ${{ inputs.toolkit-ref }}
+          # The same commit as this file, so a caller that pins one pins both.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           path: toolkit
           persist-credentials: false
 
@@ -139,15 +137,15 @@ jobs:
           WP_AUDIT_DB_USER: root
           WP_AUDIT_DB_PASS: root
           WP_AUDIT_BROWSER_CHANNEL: chrome
+          WP_AUDIT_PLAYWRIGHT: ${{ github.workspace }}/toolkit/scripts/plugin-beta/node_modules/playwright/index.js
         run: |
           mysql -h127.0.0.1 -uroot -proot -e 'CREATE DATABASE wp_beta_site'
-          mkdir -p browser && cd browser
-          npm init -y > /dev/null && npm install --silent --ignore-scripts playwright@1.60.0
+          npm ci --prefix toolkit/scripts/plugin-beta --silent --ignore-scripts
           rc=0
-          bash ../toolkit/scripts/plugin-beta-site.sh --from="$FROM" --to="$TO" --slug="$SLUG" \
-            --focus=../out/focus.json --out=../out/site "../$CODE" > ../out/site.md || rc=$?
+          bash toolkit/scripts/plugin-beta-site.sh --from="$FROM" --to="$TO" --slug="$SLUG" \
+            --focus=out/focus.json --out=out/site "$CODE" > out/site.md || rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
-          [ "$rc" != 1 ] || printf '## Upgrade test\n\nThe test itself could not finish. See the run log.\n' > ../out/site.md
+          [ "$rc" != 1 ] || printf '## Upgrade test\n\nThe test itself could not finish. See the run log.\n' > out/site.md
 
       - name: Run this repository's own PHP tests on the build
         if: steps.target.outputs.to != '' && inputs.phpunit-command != ''
@@ -194,19 +192,6 @@ jobs:
           name: beta-check-${{ env.SLUG }}-${{ steps.target.outputs.to }}
           path: out
 
-      - name: Update the issue for this release
-        if: steps.report.outcome == 'success' && !inputs.report-only
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TO: ${{ steps.target.outputs.to }}
-        run: |
-          title="WordPress ${TO%-*}: beta test results and what to check"
-          # Issue bodies stop at 65,536 characters. The whole report is attached to the run.
-          head -c 60000 out/report.md > out/issue.md
-          n="$(gh issue list --state all --limit 200 --json number,title | jq -r --arg t "$title" '.[] | select(.title == $t) | .number' | head -1)"
-          if [ -n "$n" ]; then gh issue edit "$n" --body-file out/issue.md; else gh issue create --title "$title" --body-file out/issue.md; fi
-
       - name: Fail when something broke
         if: steps.target.outputs.to != '' && !inputs.report-only
         env:
@@ -214,3 +199,34 @@ jobs:
           UNIT: ${{ steps.phpunit.outputs.rc }}
         run: |
           if [ "$SITE" != 0 ] || [ "${UNIT:-0}" != 0 ]; then echo "::error::See this run's summary"; exit 1; fi
+
+  # Its own job, so the plugin's code and dependencies never run where issues can be written.
+  # It reads the report as text and runs nothing from it.
+  issue:
+    name: Update the issue
+    needs: beta
+    if: ${{ !cancelled() && needs.beta.outputs.report == 'success' && !inputs.report-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      SLUG: ${{ inputs.slug || github.event.repository.name }}
+      TO: ${{ needs.beta.outputs.to }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: beta-check-${{ env.SLUG }}-${{ env.TO }}
+          path: out
+      - name: Update the issue for this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$TO" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?-(beta|RC)[0-9]+$ ]]
+          title="WordPress ${TO%-*}: beta test results and what to check"
+          # Issue bodies stop at 65,536 characters. The whole report is attached to the run.
+          head -c 60000 out/report.md > issue.md
+          # Only an issue this workflow opened. Anyone can open one with the same title.
+          n="$(gh issue list --state all --author 'app/github-actions' --limit 200 --json number,title | jq -r --arg t "$title" '[.[] | select(.title == $t) | .number][0] // empty')"
+          if [ -n "$n" ]; then gh issue edit "$n" --body-file issue.md; else gh issue create --title "$title" --body-file issue.md; fi

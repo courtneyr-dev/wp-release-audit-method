@@ -10,7 +10,6 @@ minutes.
 |---|---|
 | [`wp-compat.yml`](wp-compat.yml) | Test matrix across the WordPress and PHP versions you claim to support, **plus a nightly canary against trunk that opens an issue when core breaks you** |
 | **accessibility job** (in `wp-compat.yml`) | axe **and** pa11y against your screens on every push — two engines, different rule sets |
-| [`wp-beta.yml`](wp-beta.yml) | From Beta 1: compares the new build with your code, upgrades a site running it, and keeps one issue per release with what to check |
 | [`plugin-check.yml`](plugin-check.yml) | Plugin Check on every push, readme.txt header validation, a "Tested up to is drifting" warning, and a check that your repo and wordpress.org agree on the field |
 
 ## Install
