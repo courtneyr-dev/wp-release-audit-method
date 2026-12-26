@@ -529,6 +529,51 @@ def check_vuln_baseline():
     report("vuln-baseline controls", bad)
 
 
+# ── 12b2. Release-focus controls ─────────────────────────────────────────────
+def check_release_focus():
+    """One planted change of every kind, and one extension that touches none of them.
+
+    The 7.1.5 to 7.2 comparison had no removed function that any test plugin called, so real
+    releases can't prove the "could break" half works. These fixtures do.
+    """
+    if not have("php"):
+        SKIPPED.append("release-focus (php not installed)")
+        return
+    fx = ROOT / "fixtures" / "release-focus"
+    r = subprocess.run(["php", str(ROOT / "scripts" / "release-focus.php"), str(fx / "old"),
+                        str(fx / "new"), "--format=json", str(fx / "touches"), str(fx / "clear")],
+                       capture_output=True, text=True)
+    want = {
+        "demo_removed": "break", "demo_deprecated": "break", "demo_required": "break",
+        "demo_hook_removed": "break", "demo_hook_fewer": "break", "core/quote": "break",
+        "Demo_Base::overridden": "break", "Demo_Base::called": "differ",
+        "demo_optional": "differ", "demo_default": "differ", "demo_body": "differ",
+        # A wildcard hook. Its callback accepts one argument and still gets one.
+        "demo_save_recipe (from demo_save_*)": "differ",
+    }
+    bad = []
+    try:
+        ext = json.loads(r.stdout)["extensions"]
+        got = {h["name"]: h["level"] for h in ext["touches"]["hits"]}
+        bad += [f"{n}: expected {want.get(n, 'no report')}, got {got.get(n, 'no report')}"
+                for n in sorted(set(want) | set(got)) if want.get(n) != got.get(n)]
+        if ext["clear"]["hits"]:
+            bad.append("reported an extension that only names a removed function in a comment")
+        tested = [h["name"] for h in ext["touches"]["hits"] if h["tests"]]
+        if tested != ["demo_body"]:
+            bad.append(f"tests that mention a change: expected demo_body only, got {tested}")
+        if r.returncode != 4:
+            bad.append(f"exit {r.returncode}, expected 4")
+    except (ValueError, KeyError) as e:
+        bad.append(f"unreadable report ({e}): {r.stderr.strip()[:200]}")
+    # A folder that isn't a WordPress build must be an error, never "nothing changed".
+    r = subprocess.run(["php", str(ROOT / "scripts" / "release-focus.php"), str(fx / "clear"),
+                        str(fx / "new"), str(fx / "touches")], capture_output=True, text=True)
+    if r.returncode != 1:
+        bad.append(f"a folder without WordPress in it: exit {r.returncode}, expected 1")
+    report("release-focus controls", bad)
+
+
 # ── 12c. Hosting-test participation controls ─────────────────────────────────
 def check_hosting_participation():
     """The participation collector's twelve scenario classes, offline.
@@ -589,6 +634,7 @@ def main():
     check_ecosystem_signals()
     check_upstream_watch()
     check_vuln_baseline()
+    check_release_focus()
     check_hosting_participation()
     check_driver_conformance()
 

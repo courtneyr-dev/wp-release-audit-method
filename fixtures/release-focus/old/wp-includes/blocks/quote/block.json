@@ -1,0 +1,1 @@
+{"name":"core/quote","attributes":{"value":{"type":"string"},"cite":{"type":"string"}},"supports":{"anchor":true}}

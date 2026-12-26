@@ -5,6 +5,24 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: plugin testing that starts at Beta 1 and follows the changes (2026-12-25)
+
+`scripts/release-focus.sh` compares two WordPress packages and intersects the difference with a
+plugin or theme. It automates steps 2 and 3 of the release-diff method, which until now meant
+reading dev notes into a list of names by hand. It tokenizes PHP, so an edit to a comment isn't a
+change, and it matches `save_post_recipe` to core's `save_post_{$post->post_type}`, a blind spot
+the grep method lists.
+
+`scripts/plugin-beta-site.sh` then upgrades a real site. It saves a post holding each changed core
+block the plugin uses, upgrades in place, reopens it, and reports only what got worse.
+
+- Backtest across 12 plugin and theme repositories, 7.1.5 as the old build: 7.2 final touches 441
+  things they use, and 7.2-beta1 already showed 414 of them (94%).
+- Neither 7.2 build changed anything in the "could break" group for the 12 repositories tried, so
+  `fixtures/release-focus/` plants one of each kind, and `breaks/` fails five ways after an upgrade.
+  The upgrade test caught all five and ignored the console error that was there before.
+- Not covered: JavaScript inside `@wordpress/*` packages is reported as "rebuilt", not by export.
+
 ### Added: known-vulnerability baseline (2026-12-25)
 
 `scripts/vuln-baseline.py` lists the known vulnerabilities in a core version and a site's plugin
