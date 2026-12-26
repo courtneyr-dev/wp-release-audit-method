@@ -48,6 +48,12 @@ def release(version):
     return found[1] if found else None
 
 
+def code(value):
+    """Text from elsewhere, as a code span: in the issue, @name notifies nobody and <!-- hides nothing."""
+    fence = "`" * (max(map(len, re.findall("`+", value)), default=0) + 1)
+    return f"{fence} {value} {fence}" if "`" in value else f"{fence}{value}{fence}"
+
+
 def check(want, current, github, web):
     repo, drift = want["repo"], []
     have = github(f"repos/{repo}")
@@ -55,7 +61,7 @@ def check(want, current, github, web):
         if not have[field]:
             drift.append(f"The {field} is empty.")
         elif have[field] != want[field]:
-            drift.append(f"The {field} is \"{have[field]}\". Recorded: \"{want[field]}\".")
+            drift.append(f"The {field} is {code(have[field])}. Recorded: {code(want[field])}.")
     if not have["topics"]:
         drift.append("There are no topics.")
     elif sorted(have["topics"]) != sorted(want["topics"]):
@@ -65,7 +71,7 @@ def check(want, current, github, web):
         try:
             web(have["homepage"])
         except OSError as e:
-            drift.append(f"The homepage {have['homepage']} didn't load ({e}).")
+            drift.append(f"The homepage {code(have['homepage'])} didn't load ({code(str(e))}).")
     files = github(f"repos/{repo}/community/profile")["files"]
     absent = [name for key, name in COMMUNITY.items() if not files[key]]
     # Asked of GitHub, not looked up as a file: an account's .github repository can supply the policy.
@@ -80,18 +86,21 @@ def check(want, current, github, web):
         if not header:
             drift.append(f"{want['header']} has no \"Tested up to\".")
         elif release(header[1]) != current:
-            drift.append(f"{want['header']} says tested up to {header[1]}. WordPress is at {current}.")
+            drift.append(f"{want['header']} says tested up to {code(header[1])}. WordPress is at {current}.")
     if want.get("wporg"):
         listed = json.loads(web(f"https://api.wordpress.org/plugins/info/1.0/{want['wporg']}.json"))["tested"]
         if release(listed) != current:
-            drift.append(f"WordPress.org says tested up to {listed or 'nothing'}. WordPress is at {current}.")
+            drift.append(f"WordPress.org says tested up to {code(listed) if listed else 'nothing'}. WordPress is at {current}.")
     return drift
 
 
 def report(register, github, web):
     try:
         offers = json.loads(web("https://api.wordpress.org/core/version-check/1.7/"))["offers"]
-        current = release(next(o["version"] for o in offers if o["response"] == "upgrade"))
+        version = next(o["version"] for o in offers if o["response"] == "upgrade")
+        current = release(version)
+        if not current:
+            raise ValueError(f"{version!r} isn't a version")
     except (OSError, ValueError, KeyError, StopIteration) as e:
         print(f"Couldn't read the current WordPress release: {e!r}")
         return 1
@@ -141,9 +150,10 @@ def control():
         return code, out.getvalue()
 
     cases = [("clean", lambda a, p, w: None, 0, "0 differences"),
-             ("description", lambda a, p, w: a["repos/o/r"].update(description="E"), 3, "description is \"E\""),
+             ("description", lambda a, p, w: a["repos/o/r"].update(description="E"), 3, "description is `E`"),
+             ("description with a mention and a comment", lambda a, p, w: a["repos/o/r"].update(description="@octocat <!-- `x"), 3, "description is `` @octocat <!-- `x ``. Recorded: `D`."),
              ("description empty", lambda a, p, w: a["repos/o/r"].update(homepage="https://h/", description=None), 3, "description is empty"),
-             ("homepage changed", lambda a, p, w: (a["repos/o/r"].update(homepage="https://i/"), p.update({"https://i/": "ok"})), 3, "homepage is \"https://i/\""),
+             ("homepage changed", lambda a, p, w: (a["repos/o/r"].update(homepage="https://i/"), p.update({"https://i/": "ok"})), 3, "homepage is `https://i/`"),
              ("empty on both sides", lambda a, p, w: (a["repos/o/r"].update(homepage=None, topics=[]), w.update(homepage="", topics=[])), 3, "no topics"),
              ("no version claimed", lambda a, p, w: (a.pop("repos/o/r/contents/readme.txt"), w.update(header=None)), 0, "0 differences"),
              ("homepage down", lambda a, p, w: p.pop("https://h/"), 3, "didn't load"),
@@ -151,14 +161,16 @@ def control():
              ("topic added", lambda a, p, w: a["repos/o/r"].update(topics=["a", "b", "c"]), 3, "Not recorded: c"),
              ("no license", lambda a, p, w: a["repos/o/r/community/profile"]["files"].update(license=None), 3, "files: license"),
              ("no security policy", lambda a, p, w: a["graphql"]["data"]["repository"].update(isSecurityPolicyEnabled=False), 3, "security policy"),
-             ("readme behind", lambda a, p, w: a.update({"repos/o/r/contents/readme.txt": text("Tested up to: 7.1")}), 3, "says tested up to 7.1"),
+             ("readme behind", lambda a, p, w: a.update({"repos/o/r/contents/readme.txt": text("Tested up to: 7.1")}), 3, "says tested up to `7.1`"),
+             ("readme names a person", lambda a, p, w: a.update({"repos/o/r/contents/readme.txt": text("Tested up to: @octocat")}), 3, "says tested up to `@octocat`"),
              ("readme has no header", lambda a, p, w: a.update({"repos/o/r/contents/readme.txt": text("x")}), 3, "has no"),
              ("listing behind", lambda a, p, w: p.update({"https://api.wordpress.org/plugins/info/1.0/r.json": '{"tested": "7.1"}'}), 3, "WordPress.org says"),
              ("repository gone", lambda a, p, w: a.pop("repos/o/r"), 1, "Couldn't be checked"),
              ("GitHub down", lambda a, p, w: a.update({"repos/o/r": OSError("rate limit")}), 1, "Couldn't be checked"),
              ("security lookup fails", lambda a, p, w: a.update({"graphql": {"data": {"repository": None}}}), 1, "Couldn't be checked"),
              ("listing error page", lambda a, p, w: p.update({"https://api.wordpress.org/plugins/info/1.0/r.json": "<html>"}), 1, "Couldn't be checked"),
-             ("WordPress version unreadable", lambda a, p, w: p.update({"https://api.wordpress.org/core/version-check/1.7/": "{}"}), 1, "Couldn't read")]
+             ("WordPress version unreadable", lambda a, p, w: p.update({"https://api.wordpress.org/core/version-check/1.7/": "{}"}), 1, "Couldn't read"),
+             ("WordPress version isn't a number", lambda a, p, w: (p.update({"https://api.wordpress.org/core/version-check/1.7/": '{"offers": [{"response": "upgrade", "version": "trunk"}]}'}), w.update(header=None, wporg=None)), 1, "Couldn't read")]
     failed = 0
     for name, change, code, says in cases:
         got, out = run(change)
