@@ -62,7 +62,7 @@ jobs:
             exit 0
           fi
 
-          gh issue create \
+          new="$(gh issue create \
             --title "WordPress $VERSION is out — run the sweep" \
             --body "$(printf '%s\n' \
               "The release watch found **WordPress $VERSION** packaged and live:" \
@@ -77,7 +77,9 @@ jobs:
               "- [ ] \`scripts/security_fix_presence.sh\` — does this build carry the latest stable security fixes?" \
               "- [ ] Post results to #core-test ([template]($REPO_URL/blob/main/playbooks/slack-test-report-template.md))" \
               "" \
-              "Close this issue when the sweep is posted.")"
+              "Close this issue when the sweep is posted.")")"
+          # GitHub notifies the owner of an assigned issue even when they don't watch the repository.
+          gh issue edit "$new" --add-assignee "$GITHUB_REPOSITORY_OWNER" || echo "::warning::Could not assign the issue, so GitHub may not notify anyone."
 
           gh workflow run prerelease-suite.yml \
             -f version="$VERSION" -f package_url="$PKG"

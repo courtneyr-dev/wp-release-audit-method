@@ -65,5 +65,7 @@ jobs:
           if [ -n "$existing" ]; then
             gh issue edit "$existing" --body-file body.md
           else
-            gh issue create --title "Repository details have drifted" --label repo-drift --body-file body.md
+            new="$(gh issue create --title "Repository details have drifted" --label repo-drift --body-file body.md)"
+            # GitHub notifies the owner of an assigned issue even when they don't watch the repository.
+            gh issue edit "$new" --add-assignee "$GITHUB_REPOSITORY_OWNER" || echo "::warning::Could not assign the issue, so GitHub may not notify anyone."
           fi

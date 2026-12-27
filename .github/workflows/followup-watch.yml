@@ -118,7 +118,10 @@ jobs:
           fi
           if [ -z "$NUM" ]; then
             gh label create followup-watch --color 0e8a16 --description "Follow-up watch" --force
-            NUM="$(gh issue create --title "Follow-up watch" --label followup-watch --body-file body.md | grep -oE '[0-9]+$')"
+            new="$(gh issue create --title "Follow-up watch" --label followup-watch --body-file body.md)"
+            NUM="${new##*/}"
+            # GitHub notifies the owner of an assigned issue even when they don't watch the repository.
+            gh issue edit "$new" --add-assignee "$GITHUB_REPOSITORY_OWNER" || echo "::warning::Could not assign the issue, so GitHub may not notify anyone."
           else
             gh issue edit "$NUM" --body-file body.md
           fi
