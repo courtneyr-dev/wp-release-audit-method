@@ -248,4 +248,7 @@ jobs:
           # first. If the list can't be read, stop: that isn't the same as having no issue.
           set -o pipefail
           n="$(gh issue list --state all --author 'github-actions[bot]' --limit 200 --json number,title,state | jq -r --arg t "$title" '[.[] | select(.title == $t)] | sort_by(.state != "OPEN") | .[0].number // empty')"
-          if [ -n "$n" ]; then gh issue edit "$n" --body-file issue.md; else gh issue create --title "$title" --body-file issue.md; fi
+          if [ -n "$n" ]; then gh issue edit "$n" --body-file issue.md; exit 0; fi
+          new="$(gh issue create --title "$title" --body-file issue.md)"
+          # GitHub notifies the owner of an assigned issue even when they don't watch the repository.
+          gh issue edit "$new" --add-assignee "$GITHUB_REPOSITORY_OWNER" || echo "::warning::Could not assign the issue, so GitHub may not notify anyone."
