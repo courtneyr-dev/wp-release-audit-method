@@ -33,6 +33,9 @@ Then edit the four things marked `EDIT:` in `wp-compat.yml`:
 3. **The test command** — currently `composer run test || vendor/bin/phpunit`
 4. **The multisite cell** — delete it if you don't claim multisite support
 
+In `plugin-check.yml`, set `TEXT_DOMAIN` to the text domain your translated strings use. The
+"Translation strings" job fails until you do. If your plugin is on wordpress.org, set `DOTORG_SLUG` too.
+
 If your plugin registers abilities, copy their test too, and fill in `PREFIX` and `cases()`:
 
 ```bash
@@ -128,13 +131,15 @@ the options table. It doesn't find every stale value that one request leaves for
 
 **The translation audit** reads PHP and JavaScript that already uses a translation function. It
 doesn't find text nobody wrapped. It skips files with syntax errors, TypeScript, `*.min.js`, and the
-`test`, `tests`, `vendor` and `node_modules` folders, and strings that use another text domain.
+`test`, `tests`, `vendor` and `node_modules` folders, and strings that use another text domain. The job
+fails when `TEXT_DOMAIN` is empty or differs from your plugin's `Text Domain` header, because the wrong
+domain hides every string. If both are wrong in the same way, it passes without reading your strings.
 
 **The "Tested up to" checks warn, never fail.** Nothing in CI can verify you actually tested — only
 you can do that. What CI *can* catch is the two mechanical failures around an honest test: the
 field falling behind current WordPress, and your Git copy disagreeing with what wordpress.org
 serves. The second one needs your directory slug — set `DOTORG_SLUG` at the top of
-`plugin-check.yml` (the one `EDIT:` in that file); leave it empty and the check skips itself.
+`plugin-check.yml`; leave it empty and the check skips itself.
 Disagreement usually means a bump was made by hand in SVN and never committed to Git, so the next
 deploy will quietly re-lower the field on .org. The
 [nine boxes](../README.md#bump-it-only-when-this-is-true) are still your job, and so is

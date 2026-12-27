@@ -5,6 +5,13 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Fixed: a wrong text domain no longer passes the translation check (2026-12-26)
+
+`plugin-theme-authors/ci/plugin-check.yml` has a new value to fill in, `TEXT_DOMAIN`. The translation
+job fails while it's empty or differs from the plugin's `Text Domain` header. Before this, a wrong
+header hid every string and the job passed. If you copied the file earlier, copy it again and set
+the value.
+
 ### Added: an abilities job in the compatibility starter (2026-12-26)
 
 `plugin-theme-authors/ci/wp-compat.yml` runs `test-abilities.php` on current WordPress. A plugin

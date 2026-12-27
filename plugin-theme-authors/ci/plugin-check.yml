@@ -22,6 +22,9 @@ env:
   # EDIT: your wordpress.org plugin slug (wordpress.org/plugins/<slug>/).
   # Leave empty if the plugin isn't in the directory — the drift check skips itself.
   DOTORG_SLUG: ''
+  # EDIT: the text domain your translated strings use, which is usually the slug.
+  # The "Translation strings" job fails while this is empty or differs from the plugin header.
+  TEXT_DOMAIN: ''
 
 jobs:
   plugin-check:
@@ -71,18 +74,21 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/wp-cli.phar" https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar
           echo "1483f4d6e463633adf961044b8dee3d231e74a5b44351cc37705ae42d48314262bd8f026218347211fab8b515d270f678d9665b97359de90c050403c70b6b66d  $RUNNER_TEMP/wp-cli.phar" | sha512sum -c -
 
-      # The audit reads only strings in the plugin's own text domain, which it takes from the
-      # header, and it exits 0 whatever it finds. So check the header, then read what it prints.
+      # The audit reads only strings in one text domain, and it exits 0 whatever it finds. A wrong
+      # domain would hide every string, so check it first, then read what the audit prints.
       - name: Audit translated strings
         # EDIT if your plugin lives in a subdirectory.
         working-directory: ./
         run: |
+          [ -n "$TEXT_DOMAIN" ] || { echo "::error::TEXT_DOMAIN is empty, so nothing was checked. Set it at the top of this workflow."; exit 1; }
           main=$(grep -lE '^(<\?php)?(\s|[/*#@])*Plugin Name:' ./*.php | head -1)
           [ -n "$main" ] || { echo "::error::No .php file here has a 'Plugin Name' header, so nothing was checked."; exit 1; }
-          grep -qE '^(<\?php)?(\s|[/*#@])*Text Domain:\s*[A-Za-z0-9]' "$main" \
-            || { echo "::error::$main has no 'Text Domain' header, so nothing was checked."; exit 1; }
+          header=$(grep -oE '^(<\?php)?(\s|[/*#@])*Text Domain:\s*[A-Za-z0-9]\S*' "$main" | head -1 | sed 's/.*://' | tr -d ' \t')
+          [ -n "$header" ] || { echo "::error::$main has no 'Text Domain' header, so nothing was checked."; exit 1; }
+          [ "$header" = "$TEXT_DOMAIN" ] \
+            || { echo "::error::The 'Text Domain' header in $main is '$header', but TEXT_DOMAIN is '$TEXT_DOMAIN', so nothing was checked."; exit 1; }
           # EDIT: add --exclude=build if you commit built files.
-          php "$RUNNER_TEMP/wp-cli.phar" i18n audit . --format=github-actions > "$RUNNER_TEMP/i18n.txt" \
+          php "$RUNNER_TEMP/wp-cli.phar" i18n audit . --domain="$TEXT_DOMAIN" --format=github-actions > "$RUNNER_TEMP/i18n.txt" \
             || { cat "$RUNNER_TEMP/i18n.txt"; echo "::error::wp i18n audit didn't finish, so nothing was checked."; exit 1; }
           cat "$RUNNER_TEMP/i18n.txt"
           if grep -q '^::warning' "$RUNNER_TEMP/i18n.txt"; then
