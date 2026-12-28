@@ -36,7 +36,7 @@ def check(what, script, files, code, says, runner=None, domain="case"):
     for name, text in files.items():
         (where / name).parent.mkdir(exist_ok=True)
         (where / name).write_text(text)
-    done = subprocess.run(["bash", "-e", "-c", script], cwd=where, text=True, stdout=subprocess.PIPE,
+    done = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=where, text=True, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, env={**os.environ, "RUNNER_TEMP": str(runner or temp), "TEXT_DOMAIN": domain})
     ok = done.returncode == code and says in done.stdout
     bad += not ok
@@ -52,6 +52,8 @@ empty.mkdir()
 check("a download that isn't the expected file", other, {}, 1, "FAILED", swapped)
 check("the expected download", download, {}, 0, "OK")
 check("clean plugin", audit, {"case.php": HEAD + FIXED, "app.js": "wp.i18n.__( 'Save', 'case' );\n"}, 0, "No translation problems found.")
+check("header ending in closing comment", audit, {"case.php": "<?php\n/* Plugin Name: Case\n * Text Domain: case*/\n" + FIXED}, 0, "No translation problems found.")
+check("lowercase Text Domain header", audit, {"case.php": "<?php\n/**\n * plugin name: Case\n * text domain: case\n */\n" + FIXED}, 0, "No translation problems found.")
 check("unnumbered placeholders in PHP", audit, {"case.php": HEAD + UNNUMBERED}, 1, "file=case.php,line=6::Multiple placeholders should be ordered.")
 check("the same in JavaScript only", audit, {"case.php": HEAD, "app.js": JS}, 1, "file=app.js,line=1::Multiple placeholders should be ordered.")
 check("two notes for one string", audit, {"case.php": HEAD + TWO_NOTES}, 1, "2 different translator comments")

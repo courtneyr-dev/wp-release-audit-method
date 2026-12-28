@@ -120,6 +120,14 @@ library = "<?php\n/**\n * Library Name: Bundled\n * Requires PHP: 8.4\n */\n"
 check("PHP floor, a library with its own floor sorts first", floor, written(plugin=MAIN, a_library=library), 1, [
     "Checking against PHP 7.4", "\nplugin.php:6: Function mb_trim not found"])
 check("PHP floor, only a library declares one", floor, written(plugin=MAIN.replace("Requires PHP", "Needs"), a_library=library), 1, ["No 'Requires PHP'"])
+vendor_dir = written(plugin="<?php\n/**\n * Plugin Name: VendorBoundary\n * Requires PHP: 7.4\n */\n")
+(vendor_dir / "vendor-dashboard").mkdir()
+(vendor_dir / "vendor-dashboard" / "bad.php").write_text("<?php\necho mb_trim( ' a ' );\n")
+check("PHP floor, folder starting with vendor is still checked", floor, vendor_dir, 1, ["vendor-dashboard/bad.php:2: Function mb_trim not found"])
+vendor_prefixed = written(plugin="<?php\n/**\n * Plugin Name: VendorPrefixed\n * Requires PHP: 7.4\n */\n")
+(vendor_prefixed / "vendor-prefixed").mkdir()
+(vendor_prefixed / "vendor-prefixed" / "lib.php").write_text("<?php\necho mb_trim( ' a ' );\n")
+check("PHP floor, vendor-prefixed is excluded", floor, vendor_prefixed, 0, ["Nothing newer"])
 for slug, says in {"akismet": "PHP 7.2", "classic-editor": "PHP 5.2.4 (PHPStan's 70100)", "bbpress": "crashes on includes/common/attachments.php"}.items():
     where = published(slug)
     check(f"PHP floor, {slug} as published", floor, where, 0, [says, "Nothing newer"])
@@ -154,5 +162,6 @@ abilities("a package with a prefix, and no test", NONE, 0, ["::notice::No abilit
 REFUSES = "public function test_refuses_everyone_else_with_403( $name ) {\n"
 assert STARTER.count(REFUSES) == 1
 abilities("test that never calls the ability", SOUND, 1, ["This test did not perform any assertions"], STARTER.replace(REFUSES, REFUSES + "\t\treturn;\n"), FAULT="")
+abilities("test allowed without assertions doesn't count", SOUND, 1, ["ran and tested no ability"], STARTER.replace(REFUSES, "/** @doesNotPerformAssertions */\n\t" + REFUSES + "\t\treturn;\n"), FAULT="")
 abilities("test in a file that phpunit.xml leaves out", SOUND, 1, ["PHPUnit didn't run Test_Abilities"], STARTER, "AbilitiesTest.php", FAULT="")
 sys.exit(bool(bad))

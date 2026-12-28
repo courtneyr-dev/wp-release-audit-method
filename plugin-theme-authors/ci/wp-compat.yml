@@ -206,8 +206,12 @@ jobs:
               - "$here"
             excludePaths:
               analyse:
-                - "$here/vendor*/*"
-                - "$here/*/vendor*/*"
+                - "$here/vendor/*"
+                - "$here/vendor-prefixed/*"
+                - "$here/vendor_prefixed/*"
+                - "$here/*/vendor/*"
+                - "$here/*/vendor-prefixed/*"
+                - "$here/*/vendor_prefixed/*"
                 - "*/node_modules/*"
                 - "*/tests/*"
                 - "*/test/*"$skipped
@@ -354,7 +358,7 @@ jobs:
           vendor/bin/phpunit --fail-on-risky --filter "$CLASS::" --log-junit "$RUNNER_TEMP/abilities.xml"
           # PHPUnit also exits 0 when it skips every test or finds none, so count the abilities it tested.
           count() { php -r '$x = simplexml_load_file( $argv[1] ); echo $x ? count( $x->xpath( $argv[2] ) ) : 0;' "$RUNNER_TEMP/abilities.xml" "$1"; }
-          tested=$(count '//testcase[starts-with(@name, "test_refuses_everyone_else_with_403") and not(skipped)]')
+          tested=$(count '//testcase[starts-with(@name, "test_refuses_everyone_else_with_403") and not(skipped) and @assertions > 0]')
           if [ "$tested" -gt 0 ]; then
             echo "::notice::Abilities tested: $tested."
           elif [ "$(count '//testcase')" = 0 ]; then
