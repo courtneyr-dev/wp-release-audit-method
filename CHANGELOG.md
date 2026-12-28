@@ -5,6 +5,13 @@ cadence rather than its own, so entries are grouped by what changed.
 
 ## Unreleased
 
+### Added: three PHP checks to run by hand (2026-12-28)
+
+Run each with `wp eval-file` on a throwaway site. `scripts/x-serial-01-fixed-point.php` re-saves
+unchanged posts and reports any byte that moved. `scripts/kses-allowlist-roundtrip.php` lists which
+inline CSS values survive `wp_kses_post()`. `scripts/viewport-unit-sweep.php` checks a theme's own
+viewport breakpoints from `theme.json` to the rendered media queries.
+
 ### Fixed: a wrong text domain no longer passes the translation check (2026-12-26)
 
 `plugin-theme-authors/ci/plugin-check.yml` has a new value to fill in, `TEXT_DOMAIN`. The translation
