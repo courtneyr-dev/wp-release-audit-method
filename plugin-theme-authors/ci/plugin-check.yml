@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.35.5
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2.37.2
         with:
           php-version: '8.3'
           coverage: none
@@ -81,9 +81,9 @@ jobs:
         working-directory: ./
         run: |
           [ -n "$TEXT_DOMAIN" ] || { echo "::error::TEXT_DOMAIN is empty, so nothing was checked. Set it at the top of this workflow."; exit 1; }
-          main=$(grep -lE '^(<\?php)?(\s|[/*#@])*Plugin Name:' ./*.php | head -1)
+          main=$(grep -liE '^(<\?php)?(\s|[/*#@])*Plugin Name:' ./*.php 2>/dev/null | head -1 || true)
           [ -n "$main" ] || { echo "::error::No .php file here has a 'Plugin Name' header, so nothing was checked."; exit 1; }
-          header=$(grep -oE '^(<\?php)?(\s|[/*#@])*Text Domain:\s*[A-Za-z0-9]\S*' "$main" | head -1 | sed 's/.*://' | tr -d ' \t')
+          header=$(grep -oiE '^(<\?php)?(\s|[/*#@])*Text Domain:\s*[A-Za-z0-9]\S*' "$main" 2>/dev/null | head -1 | sed -E 's/^[^:]*://; s/[ \t]*(\*\/|\?>).*$//' | tr -d ' \t\r' || true)
           [ -n "$header" ] || { echo "::error::$main has no 'Text Domain' header, so nothing was checked."; exit 1; }
           [ "$header" = "$TEXT_DOMAIN" ] \
             || { echo "::error::The 'Text Domain' header in $main is '$header', but TEXT_DOMAIN is '$TEXT_DOMAIN', so nothing was checked."; exit 1; }

@@ -105,8 +105,9 @@ It finds only some newer syntax. It misses `?->`, `new` in a default value, `(I&
 `new A()->b()`, typed properties and `??=`, for example. The lint step finds those, but only when
 your exact floor is in the matrix. The job doesn't understand `PHP_VERSION_ID` or
 `version_compare()`, so guard with `function_exists()` or add the ignore line shown in the file. It
-doesn't see new methods on an object, new arguments, new constants outside a class, or anything in a
-vendor folder.
+doesn't see new methods on an object, new arguments, new constants outside a class, `.inc` files,
+symlinks, or anything in a top-level or nested `vendor` folder (including own-code `vendor`
+folders).
 
 **The abilities job** runs [`test-abilities.php`](../starter-tests/phpunit/test-abilities.php) on
 current WordPress. When it finds no call to `wp_register_ability()` and no copy of that test, it
