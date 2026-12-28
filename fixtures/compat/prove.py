@@ -162,6 +162,6 @@ abilities("a package with a prefix, and no test", NONE, 0, ["::notice::No abilit
 REFUSES = "public function test_refuses_everyone_else_with_403( $name ) {\n"
 assert STARTER.count(REFUSES) == 1
 abilities("test that never calls the ability", SOUND, 1, ["This test did not perform any assertions"], STARTER.replace(REFUSES, REFUSES + "\t\treturn;\n"), FAULT="")
-abilities("test allowed without assertions doesn't count", SOUND, 1, ["ran and tested no ability"], STARTER.replace(REFUSES, "/** @doesNotPerformAssertions */\n\t" + REFUSES + "\t\treturn;\n"), FAULT="")
+abilities("test allowed without assertions doesn't count", SOUND, 1, ["ran and tested no ability"], STARTER.replace("/** @dataProvider names */\n\t" + REFUSES, "/**\n\t * @dataProvider names\n\t * @doesNotPerformAssertions\n\t */\n\t" + REFUSES + "\t\treturn;\n"), FAULT="")
 abilities("test in a file that phpunit.xml leaves out", SOUND, 1, ["PHPUnit didn't run Test_Abilities"], STARTER, "AbilitiesTest.php", FAULT="")
 sys.exit(bool(bad))
