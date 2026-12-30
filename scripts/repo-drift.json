@@ -12,7 +12,8 @@
       "wordpress",
       "wordpress-plugin"
     ],
-    "header": "readme.txt"
+    "header": "readme.txt",
+    "wporg": null
   },
   {
     "repo": "courtneyr-dev/link-extension-for-xfn",
@@ -67,7 +68,8 @@
       "wordpress",
       "wordpress-plugin"
     ],
-    "header": null
+    "header": null,
+    "wporg": null
   },
   {
     "repo": "courtneyr-dev/social-webmention-importer",
@@ -81,7 +83,8 @@
       "wordpress",
       "wordpress-plugin"
     ],
-    "header": null
+    "header": null,
+    "wporg": null
   },
   {
     "repo": "courtneyr-dev/margin-sidenotes",
@@ -102,7 +105,7 @@
   {
     "repo": "courtneyr-dev/post-colophon-block",
     "description": "Standalone WordPress Block Directory plugin for a post colophon: AI Influence Level disclosure for text and media, process notes, sources, and license, saved as static HTML with optional collapsing.",
-    "homepage": "https://github.com/courtneyr-dev/post-colophon-block#readme",
+    "homepage": "https://courtneyr-dev.github.io/post-colophon-block/",
     "topics": [
       "accessibility",
       "ai-disclosure",
@@ -111,12 +114,18 @@
       "wordpress",
       "wordpress-plugin"
     ],
+    "wporg": "trail-imprint-post-colophon",
+    "release_check": {
+      "main": "trail-imprint-post-colophon.php",
+      "guide": "https://courtneyr-dev.github.io/post-colophon-block/display/#change-the-style",
+      "guide_title": "Choose a layout and heading | Trail Imprint documentation"
+    },
     "header": "readme.txt"
   },
   {
     "repo": "courtneyr-dev/article-changelog-block",
     "description": "Standalone WordPress Block Directory plugin for dated article changelogs, corrections, and clarifications with accessible static HTML.",
-    "homepage": "https://github.com/courtneyr-dev/article-changelog-block#readme",
+    "homepage": "https://courtneyr-dev.github.io/article-changelog-block/",
     "topics": [
       "accessibility",
       "changelog",
@@ -125,7 +134,8 @@
       "wordpress",
       "wordpress-plugin"
     ],
-    "header": "readme.txt"
+    "header": "readme.txt",
+    "wporg": null
   },
   {
     "repo": "courtneyr-dev/accessible-video-block",
@@ -141,7 +151,8 @@
       "wordpress",
       "wordpress-plugin"
     ],
-    "header": "readme.txt"
+    "header": "readme.txt",
+    "wporg": null
   },
   {
     "repo": "courtneyr-dev/courtneyr-child",
