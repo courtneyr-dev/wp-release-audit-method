@@ -4,13 +4,17 @@
 scripts/repo-drift.json records the description, homepage and topics each repository should
 have. This compares them with GitHub, checks that the homepage loads and the community files
 exist, and checks that "Tested up to" matches the current WordPress release, on GitHub and,
-for a listed plugin, on WordPress.org.
+for a listed plugin, on WordPress.org. Plugin rows require a wporg slug or an explicit
+null for no monitored listing. Optional release_check compares the tagged and downloaded
+readmes, main PHP version, screenshot captions and a known guide target.
 
   python3 scripts/repo-drift.py             report, as the issue body the workflow posts
   python3 scripts/repo-drift.py --control   self-test, offline
 
 Exit codes: 0 no drift, 3 drift found, 1 something couldn't be read or the self-test failed.
 A failed read is never counted as no drift."""
+import zipfile
+from urllib.parse import urldefrag
 import base64, contextlib, copy, io, json, pathlib, re, subprocess, sys, urllib.request
 
 REGISTER = pathlib.Path(__file__).with_name("repo-drift.json")
@@ -29,10 +33,55 @@ def github(path, *options):
     return json.loads(r.stdout)
 
 
-def web(url):
+def web(url, *, guide=False, archive=False):
     request = urllib.request.Request(url, headers={"User-Agent": "repo-drift"})
     with urllib.request.urlopen(request, timeout=30) as r:
-        return r.read().decode("utf-8", "replace")
+        if archive:
+            return r.read()
+        body = r.read().decode("utf-8", "replace")
+        if guide:
+            validate_target(url, r.geturl(), body)
+        return body
+
+
+def validate_target(url, final, body):
+    page, fragment = urldefrag(url)
+    if urldefrag(final).url.rstrip("/") != page.rstrip("/"):
+        raise ValueError(f"{url} redirected to {final}")
+    if fragment and not re.search(r"""(?i:\sid)=["']""" + re.escape(fragment) + """["']""", body):
+        raise ValueError(f"{url} has no matching fragment")
+
+
+def check_release(want, listing, web):
+    slug, options = want["wporg"], want["release_check"]
+    version = listing["version"]
+    drift = []
+    if not re.fullmatch(r"[0-9][a-zA-Z0-9.-]*", version) or listing["slug"] != slug:
+        raise ValueError("Invalid listing version or slug")
+    stable = web(f"https://plugins.svn.wordpress.org/{slug}/tags/{version}/readme.txt")
+    data = web(f"https://downloads.wordpress.org/plugin/{slug}.{version}.zip", archive=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        php = package.read(f"{slug}/{options['main']}").decode()
+        readme = package.read(f"{slug}/readme.txt").decode()
+    header = re.search(r"(?im)^[ *\t]*Version:[ \t]*(\S+)", php)
+    if not header or header[1] != version:
+        drift.append(f"ZIP plugin version differs from {version}.")
+    if stable.splitlines() != readme.splitlines():
+        drift.append("Stable SVN and downloadable ZIP readmes differ.")
+    tag = re.search(r"(?im)^Stable tag:[ \t]*(\S+)", stable)
+    if not tag or tag[1] != version:
+        drift.append("Stable readme names the wrong version.")
+    section = re.search(r"(?ims)^== Screenshots ==[ \t]*\r?\n(.*?)(?=^== |\Z)", stable)
+    rows = re.findall(r"(?m)^(\d+)\. (.+)$", section[1]) if section else []
+    shots = listing["screenshots"]
+    if not rows or len(rows) != len(shots) or any(
+            key != str(i) or shots.get(key, {}).get("caption") != caption.strip()
+            for i, (key, caption) in enumerate(rows, 1)):
+        drift.append("Screenshot captions or order differ from the stable readme.")
+    page = web(options["guide"], guide=True)
+    if f"<title>{options['guide_title']}</title>" not in page:
+        drift.append("The guide has the wrong page title.")
+    return drift
 
 
 def file_text(github, repo, path):
@@ -87,8 +136,15 @@ def check(want, current, github, web):
             drift.append(f"{want['header']} has no \"Tested up to\".")
         elif release(header[1]) != current:
             drift.append(f"{want['header']} says tested up to {code(header[1])}. WordPress is at {current}.")
+    if "wordpress-plugin" in want["topics"] and "wporg" not in want:
+        drift.append("Plugin needs a WordPress.org slug or explicit null for no monitored listing.")
+    elif want.get("release_check") and not want.get("wporg"):
+        drift.append("Published plugin has no WordPress.org slug.")
     if want.get("wporg"):
-        listed = json.loads(web(f"https://api.wordpress.org/plugins/info/1.0/{want['wporg']}.json"))["tested"]
+        listing = json.loads(web(f"https://api.wordpress.org/plugins/info/1.0/{want['wporg']}.json"))
+        listed = listing["tested"]
+        if want.get("release_check"):
+            drift.extend(check_release(want, listing, web))
         if release(listed) != current:
             drift.append(f"WordPress.org says tested up to {code(listed) if listed else 'nothing'}. WordPress is at {current}.")
     return drift
@@ -108,7 +164,7 @@ def report(register, github, web):
     for want in register:
         try:
             drift = check(want, current, github, web)
-        except (OSError, ValueError, KeyError, TypeError, Missing, subprocess.TimeoutExpired) as e:
+        except (zipfile.BadZipFile, OSError, ValueError, KeyError, TypeError, Missing, subprocess.TimeoutExpired) as e:
             failed += 1
             print(f"## {want['repo']}\n\n- Couldn't be checked: {e!r}\n")
             continue
@@ -140,9 +196,13 @@ def control():
                 raise a[path]
             return a[path]
 
-        def fake_web(url):
+        def fake_web(url, *, guide=False, archive=False):
             if url not in p:
                 raise OSError("HTTP Error 404")
+            if guide:
+                validate_target(url, *p[url])
+                return p[url][1]
+                return p[url][1]
             return p[url]
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -181,6 +241,41 @@ def control():
         empty = report([], None, lambda url: pages[url])
     failed += empty != 1
     print("ok  " if empty == 1 else "FAIL", "empty register -> exit", empty)
+    options = {"main": "r.php", "guide_title": "Task", "guide": "https://h/task/#result"}
+    stable = "Stable tag: 1.0\n== Screenshots ==\n1. First\n2. Second\n"
+
+    def fixture(a, p, w, version="1.0", copy_text=stable, target="https://h/task/", html='<title>Task</title><h2 id="result">'):
+        w.update(release_check=options)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as package:
+            package.writestr("r/r.php", " * Version: " + version)
+            package.writestr("r/readme.txt", stable)
+        p["https://downloads.wordpress.org/plugin/r.1.0.zip"] = buf.getvalue()
+        p["https://plugins.svn.wordpress.org/r/tags/1.0/readme.txt"] = copy_text
+        p["https://api.wordpress.org/plugins/info/1.0/r.json"] = json.dumps({
+            "slug": "r", "version": "1.0", "tested": "7.2",
+            "screenshots": {"1": {"caption": "First"}, "2": {"caption": "Second"}}})
+        p[options["guide"]] = (target, html)
+
+    def plugin(a, p, w):
+        a["repos/o/r"]["topics"] = w["topics"] = ["wordpress-plugin"]
+        w.pop("wporg")
+
+    for name, change, expected, message in [
+        ("legacy plugin without mapping", plugin, 3, "needs a WordPress.org slug"),
+        ("soft homepage", lambda *args: fixture(*args, html='<title>Home</title><h2 id="result">'), 3, "wrong page title"),
+        ("published without slug", lambda a, p, w: w.update(release_check=options, wporg=None), 3, "no WordPress.org slug"),
+        ("GitHub only", lambda a, p, w: (plugin(a, p, w), w.update(wporg=None)), 0, "0 differences"),
+        ("distinct GitHub wording", fixture, 0, "0 differences"),
+        ("stale stable", lambda *args: fixture(*args, copy_text=stable+"extra"), 3, "readmes differ"),
+        ("wrong ZIP version", lambda *args: fixture(*args, version="1.1"), 3, "ZIP plugin version"),
+        ("homepage redirect", lambda *args: fixture(*args, target="https://h/"), 1, "redirected"),
+        ("missing fragment", lambda *args: fixture(*args, html="<p>result</p>"), 1, "matching fragment"),
+        ("caption order", lambda *args: fixture(*args, copy_text=stable.replace("1. First\n2. Second", "2. Second\n1. First")), 3, "captions")]:
+        status, out = run(change)
+        good = status == expected and message in out
+        failed += not good
+        print("ok  " if good else "FAIL", name, "-> exit", status)
     return int(bool(failed))
 
 
