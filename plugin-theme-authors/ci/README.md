@@ -2,6 +2,8 @@
 
 *The point: stop relying on remembering to test during the beta window.*
 
+What does a passing check tell you? The [WordPress Release Audit Method](https://courtneyr.dev/series/wp-release-audit-method/) series shows how I decide what to test and what I can report afterward.
+
 Most authors won't run a manual compatibility pass three times a year. Almost all of them will merge
 a workflow that runs itself. These are written to be copied into your repo and edited in about five
 minutes.
