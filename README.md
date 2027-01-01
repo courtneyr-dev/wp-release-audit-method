@@ -7,6 +7,8 @@ broken!" gets fixed.*
 [![WordPress](https://img.shields.io/badge/WordPress-testing-21759B.svg)](https://make.wordpress.org/test/)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
+Read the [WordPress Release Audit Method](https://courtneyr.dev/series/wp-release-audit-method/) series for examples of what I test, what I find, and where each test stops.
+
 Anyone can install a Beta or RC, click around, and report "seems fine." That takes an hour
 and helps approximately no one. This is the other thing — testing where a pass is evidence and a
 failure is actionable.
